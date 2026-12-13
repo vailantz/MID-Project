@@ -4,6 +4,7 @@ from collections import Counter
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, DecimalException
+import heapq
 import hashlib
 import json
 from bson import Decimal128
@@ -228,7 +229,7 @@ def select_quote(document, policy="latest-valid"):
     return result
 
 
-def eligible_properties(database, policy="latest-valid"):
+def matching_properties(database, policy):
     filters = {
         "location.municipality": "Lisboa",
         "capacity": {"$gte": 2},
@@ -236,7 +237,6 @@ def eligible_properties(database, policy="latest-valid"):
         "ratings.rating": {"$gte": 4.8},
     }
     properties = {d["listing_id"]: d for d in database.accommodation.find(filters)}
-    result = []
     for document in database.price_quotes.find(
         {"listing_id": {"$in": list(properties)}, "origin": "prepared_source"}
     ):
@@ -248,11 +248,18 @@ def eligible_properties(database, policy="latest-valid"):
             and price["price_basis"] == "unspecified"
             and price["amount"].to_decimal() <= 150
         ):
-            result.append({"property": properties[document["listing_id"]], "quote": decision})
-    return sorted(
-        result,
-        key=lambda r: (r["quote"]["price"]["amount"].to_decimal(), r["property"]["listing_id"]),
-    )
+            yield {"property": properties[document["listing_id"]], "quote": decision}
+
+
+def eligible_properties(database, policy="latest-valid", offset=0, size=None):
+    def order(row):
+        return row["quote"]["price"]["amount"].to_decimal(), row["property"]["listing_id"]
+
+    rows = matching_properties(database, policy)
+    # The price is resolved at retrieval, so only the leading rows need to be retained.
+    if size is not None:
+        return heapq.nsmallest(offset + size, rows, key=order)[offset:]
+    return sorted(rows, key=order)[offset:]
 
 
 def read_quotes(database, listing_id, policy="latest-valid", checkin=None, checkout=None):

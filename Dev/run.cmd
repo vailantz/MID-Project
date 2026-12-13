@@ -24,13 +24,13 @@ echo ===========================================================================
 echo   MID Project P1 - Comandos Rapidos (Subtopico B: PostgreSQL B1 + BaseX B2)
 echo ============================================================================
 echo.
-echo   run all       - Corre TUDO automaticamente (CSV + 38 testes PG + 36 testes XML)
+echo   run all       - Corre TUDO automaticamente (CSV + 39 testes PG + 37 testes XML)
 echo   run profile   - Mostra o perfil de qualidade do CSV de Lisboa (5.261 registos)
 echo   run pg        - Valida e abre a base PostgreSQL B1 (fica aberta para mostrar)
 echo   run sql       - Mostra o resultado formatado das 3 consultas SQL da P1 (Fonte B1)
 echo   run psql      - Abre a consola interativa do PostgreSQL (tiago_p1=#) em UTF-8
-echo   run xml       - Valida o XSD e corre os 36 testes do BaseX XML (Fonte B2)
-echo   run xquery    - Mostra o resultado formatado das 6 consultas XQuery (Fonte B2)
+echo   run xml       - Valida o XSD e corre os 37 testes do BaseX XML (Fonte B2)
+echo   run xquery    - Mostra o resultado formatado das 7 consultas XQuery (Fonte B2)
 echo   run clean     - Limpa os ficheiros temporarios (.runtime e __pycache__)
 echo.
 echo ============================================================================
@@ -41,11 +41,11 @@ echo [1/3] A perfilar fonte original CSV (B1)...
 python -X utf8 "%~dp0scripts\profile_source.py"
 if errorlevel 1 exit /b 1
 echo.
-echo [2/3] A testar PostgreSQL B1 (Catalogo + Atividade Sintetica - 38 verificacoes)...
+echo [2/3] A testar PostgreSQL B1 (Catalogo + Atividade Sintetica - 39 verificacoes)...
 python -X utf8 "%~dp0scripts\check_full_catalogue.py" --with-activity
 if errorlevel 1 exit /b 1
 echo.
-echo [3/3] A testar BaseX XML B2 (XSD + XQuery - 36 verificacoes)...
+echo [3/3] A testar BaseX XML B2 (XSD + XQuery - 37 verificacoes)...
 python -X utf8 "%~dp0scripts\check_basex_p1.py"
 exit /b %ERRORLEVEL%
 

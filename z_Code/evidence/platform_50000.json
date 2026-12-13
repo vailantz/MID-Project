@@ -1,0 +1,27 @@
+{
+  "calendars": 25020,
+  "persons": 14479,
+  "completed": 4993,
+  "mongo_rejections": {
+    "duplicate_identity": "Document already assigned",
+    "blocked": "Unavailable night",
+    "price_interval": "Use a positive interval of at most 366 nights",
+    "overlap": "Unavailable night",
+    "block_on_booking": "Reserved night",
+    "overpayment": "Invalid amount",
+    "overrefund": "Invalid amount"
+  },
+  "concurrent_winners": 1,
+  "shortlist": 4086,
+  "guest_count": 4995,
+  "es_rejections": {
+    "invalid_component": "Invalid rating",
+    "missing_identity": "Missing reference",
+    "bad_publication": "day is out of range for month",
+    "early_edit": "Modification before last change",
+    "duplicate": "Reservation already reviewed"
+  },
+  "document_key": 49552,
+  "reservation_id": 50000,
+  "published": 49209
+}

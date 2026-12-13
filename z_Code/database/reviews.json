@@ -67,6 +67,32 @@
       "resolution": {
         "type": "object",
         "enabled": false
+      },
+      "reservation_id": {
+        "type": "keyword"
+      },
+      "status": {
+        "type": "keyword"
+      },
+      "origin": {
+        "type": "keyword"
+      },
+      "changes": {
+        "type": "object",
+        "enabled": false
+      },
+      "components": {
+        "properties": {
+          "cleanliness": {
+            "type": "float"
+          },
+          "location": {
+            "type": "float"
+          },
+          "communication": {
+            "type": "float"
+          }
+        }
       }
     }
   }

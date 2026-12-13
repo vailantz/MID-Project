@@ -213,6 +213,13 @@ def main():
             place.findtext('provenance/catalogueUrl')) for place in values['05_contactable_places']}
         check('complex_contact_and_provenance_query', len(actual_contacts) == len(values['05_contactable_places'])
               and actual_contacts == expected_contacts)
+        directory = values['07_parish_directory']
+        expected = sorted((normalize(p.find('name')), p.get('id'), normalize(p.find('location/address')))
+                          for p in places if p.get('category') == 'monument'
+                          and normalize(p.find('location/parish')) == 'Santa Maria Maior')
+        check('parish_directory', bool(expected) and
+              [(normalize(p.find('name')), p.get('id'), normalize(p.find('address')))
+               for p in directory] == expected and all(p.find('contact') is not None for p in directory))
         names = Counter(normalize(place.find('name')) for place in places)
         repeated = {name: count for name, count in names.items() if count > 1}
         check('repeated_names_reported_not_merged', {node.get('value'): int(node.get('records'))

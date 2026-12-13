@@ -1,0 +1,27 @@
+\section{Verification by Requirement}\label{app:checks}
+The following checks cover the operation named in each use case. They test data access and result semantics. The project supplies command-line tools and native queries. It has no visitor-facing interface.
+
+\subsection{Reviews and accommodation}
+\begin{description}
+\item[A1-01.] The audit requests two three-hit pages for \texttt{quiet} since 1 January 2025. It checks the total against the independently counted review file, six distinct IDs, dates, listing references and highlights.
+\item[A1-02.] The archive check uses the first stored vector from each of the 32 parts. It checks dimension and norm and requires a nearest-neighbour score above 0.99 for each self-query in a temporary index. This checks retrieval mechanics. Judging relevance to a visitor would require labelled queries.
+\item[A1-03--05.] The audit requests monthly date buckets for a matching listing, filters by reviewer ID independently of name, and inspects the original versions and resolution of a changed score.
+\item[A1-06--07.] A disposable index accepts a review, publishes it and calculates a monthly mean. Editing removes a test vector and makes the revision pending. Hiding the document excludes it from public results. Duplicate references, missing identity, scores outside 1--5, impossible publication dates and edits before the preceding change are rejected.
+\item[A2-01.] For L02 we independently calculate the opening January price and eligibility from the listing ID, capacity, Wi-Fi, rating and municipality. We compare the count and first five ordered results with the calendar query. For imported prices a separate test enumerates eligible observations independently of the selection function.
+\item[A2-02--03.] A one-metre radius must include the anchor listing. Tests compare stored and prepared quote histories and exercise agreement, disagreements, ties and date filters.
+\item[A2-04--06.] Tests compare owner references and activity with published listings. They check the expiry boundary, count renewals, look up an accepted NIF and inspect disputed records. Both stores retain the original key after a document renewal.
+\item[A2-07--10.] The calendar test checks a blocked week, an invalid interval, competing confirmations, a conflicting block, excess charges and refunds. After cancellation the same week is available under the amended tariff. The May fixture independently checks three occupied nights and EUR 377 of revenue for listing 6499.
+\end{description}
+
+\subsection{Dining and culture}
+\begin{description}
+\item[B1-01--05.] The SQL activity queries test label and rating selection, September totals including zero-visit restaurants and distinct representatives. The booking register preserves reservations without attendance. The quality audit checks status, time and group size.
+\item[B2-01--05.] The museum and parish queries exercise alphabetical selection and filtering. The contact query and catalogue interface expose available values. The XSD checks references, and the quality queries compare the category and source with the identifier prefix. The original source fields support inspection of the received values.
+\end{description}
+
+\subsection{Quality and operational checks}
+DQR-01--04 use input profiles, duplicate checks, native constraints and reference audits. DQR-05--06 use monetary fixtures, scale checks and provenance records. The audit and platform summaries in \texttt{z\_Code/evidence} and the PostgreSQL and BaseX files in \texttt{Dev/results} record checked populations. Appendix~\ref{ap:execucao} gives the commands for NFR-01 and NFR-06.
+
+For NFR-02, L01 returned 26\,598 reviews with the MongoDB endpoint set to port 1. L02 returned 4\,076 offers with Elasticsearch set to port 1. In a separate test directory, BaseX executed the parish directory before the PostgreSQL cluster started. The BaseX process had exited when PostgreSQL ran the September aggregation. Both A endpoints pointed to port 1. L04 returned 21 monuments and L03 counted 19 visits and 42 attendances across 5\,261 restaurants. NFR-03 and NFR-04 are exercised by the missing-value, date, location and chronology cases. For NFR-05 the audit records winning index names, rows returned and the numbers of keys and documents examined. These are execution counters for the tested requests, not a latency guarantee.
+
+\input{sections/measured_plans.tex}

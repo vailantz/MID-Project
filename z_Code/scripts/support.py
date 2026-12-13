@@ -128,16 +128,22 @@ def scan(index, query=None, size=500, exclude_vectors=True):
         es("DELETE", "_search/scroll", {"scroll_id": [cursor]})
 
 
-def require_ready():
-    metadata = next(iter(es("GET", INDEX + "/_mapping").values()))["mappings"].get(
-        "_meta", {}
-    )
-    with mongo() as client:
-        ready = client[DATABASE].state.find_one({"_id": "ingestion"})
-    if not metadata.get("ingestion_complete") or not ready or not ready.get("ready"):
-        raise RuntimeError("Load did not finish. Rerun ingest.py --reset.")
-    if ready.get("quote_schema_version") != 1:
-        raise RuntimeError("Price Quote model is not loaded. Rerun ingest.py --reset.")
+def require_ready(source="both"):
+    if source not in ("es", "mongo", "both"):
+        raise ValueError("Unknown source")
+    metadata = None
+    if source != "mongo":
+        metadata = next(iter(es("GET", INDEX + "/_mapping").values()))["mappings"].get("_meta", {})
+        if not metadata.get("ingestion_complete") or metadata.get("schema_version") != 4:
+            raise RuntimeError("Reload the review source with ingest.py --reset.")
+    if source != "es":
+        with mongo() as client:
+            ready = client[DATABASE].state.find_one({"_id": "ingestion"})
+        if not ready or not ready.get("ready") or ready.get("quote_schema_version") != 1 or ready.get("owner_schema_version") != 2:
+            raise RuntimeError("Reload the accommodation source with ingest.py --reset.")
+        if metadata and ready["source_sha256"] != metadata["source_sha256"]:
+            raise RuntimeError("Source generations differ. Rerun ingest.py --reset.")
+        metadata = metadata or ready
     prepared = REPORTS / "preparation.json"
     if prepared.exists():
         manifest = read_json(prepared)
@@ -145,8 +151,6 @@ def require_ready():
             raise RuntimeError("Input preparation did not finish successfully.")
         if metadata.get("source_sha256") != manifest["sha256"]:
             raise RuntimeError("Prepared sources changed. Rerun ingest.py --reset.")
-    if ready.get("source_sha256") != metadata.get("source_sha256"):
-        raise RuntimeError("Source generations differ. Rerun ingest.py --reset.")
     return metadata
 
 

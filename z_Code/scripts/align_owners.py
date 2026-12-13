@@ -8,10 +8,8 @@ from support import (
     DATA,
     ROOT,
     REPORTS,
-    PEOPLE_INDEX,
     DATABASE,
     checksum,
-    es,
     mongo,
     read_json,
     save_json,
@@ -34,6 +32,9 @@ def install(records, database):
         )
     for field in ("owner_id", "person_id", "document_key"):
         database.owners.create_index(field, unique=True)
+    database.owners.create_index(
+        "fiscal.nif", unique=True, partialFilterExpression={"fiscal.nif": {"$type": "string"}}
+    )
     for d in records:
         database.owners.replace_one({"_id": d["_id"]}, bson_owner(d), upsert=True)
     if database.owners.count_documents({}) != len(records):
@@ -57,37 +58,11 @@ def install(records, database):
     finally:
         database.command("collMod", "accommodation", validationLevel="strict")
     database.accommodation.create_index("owner_id")
-    fields = read_json(ROOT / "database/people.json")["mappings"]["properties"]
-    es(
-        "PUT",
-        PEOPLE_INDEX + "/_mapping",
-        {"properties": {k: fields[k] for k in ("owner_id", "identity_document")}},
-    )
-    for start in range(0, len(records), 500):
-        lines = []
-        for o in records[start : start + 500]:
-            lines.extend(
-                [
-                    json.dumps(
-                        {"update": {"_index": PEOPLE_INDEX, "_id": o["person_id"]}}
-                    ),
-                    json.dumps(
-                        {
-                            "doc": {
-                                "owner_id": o["owner_id"],
-                                "identity_document": o["identity_document"],
-                            }
-                        }
-                    ),
-                ]
-            )
-        es("POST", "_bulk", lines=lines)
-    es("POST", PEOPLE_INDEX + "/_refresh")
     database.state.update_one(
         {"_id": "ingestion"},
         {
             "$set": {
-                "owner_schema_version": 1,
+                "owner_schema_version": 2,
                 "owner_input_sha256": checksum(DATA / "owners.json"),
             }
         },
@@ -95,12 +70,18 @@ def install(records, database):
 
 
 def run(prepare_input=False):
-    metadata = require_ready()
+    metadata = require_ready("mongo")
     before = {name: checksum(DATA / name) for name in ("79189_1.csv", "79189_2.json")}
     if before != metadata["source_sha256"]:
         raise ValueError("Prepared inputs differ from the loaded generation")
     if prepare_input:
         prepare()
+        path = REPORTS / "preparation.json"
+        if path.exists():
+            manifest = read_json(path)
+            if manifest.get("sha256") == before:
+                manifest["owners_sha256"] = checksum(DATA / "owners.json")
+                save_json(path, manifest)
     records = load_prepared()
     hosts = property_hosts(read_json(DATA / "79189_2.json"))
     if before != {name: checksum(DATA / name) for name in before}:
@@ -114,7 +95,7 @@ def run(prepare_input=False):
         if hosts != stored_hosts:
             raise ValueError("Prepared and stored accommodation ownership differs")
         if {o["person_id"] for o in records} != set(
-            p["person_id"] for p in db.people.find({}, {"person_id": 1})
+            p["person_id"] for p in db.people.find({"roles":"host"}, {"person_id": 1})
         ):
             raise ValueError("Prepared and stored host accounts differ")
         install(records, db)

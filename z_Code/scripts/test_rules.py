@@ -2,9 +2,17 @@
 
 from copy import deepcopy
 import unittest
+import sqlite3
+import json
+from unittest.mock import patch
+from collections import Counter
+from ingest import local_profiles
+from support import require_ready
 from rules import date_value, normalize, phone_value, resolve
-from quotes import documents, select_quote
+from quotes import documents, select_quote, eligible_properties
+from test_databases import reference_price
 from owners import (
+    fiscal_values,
     cc_valid,
     calendar,
     generate,
@@ -14,19 +22,71 @@ from owners import (
 )
 
 
+class LocalSources(unittest.TestCase):
+    def test_same_account_keeps_independent_evidence(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE observations(kind, entity, payload)")
+        for role, name, phone in [("host", None, "+351 912345678"),
+                                  ("reviewer", "Laura", "+44 7261867400")]:
+            raw = dict(name=name, phone=phone, observed_at=None, role=role)
+            row = dict(record_id=role, raw=raw, values=raw, flags=[])
+            db.execute("INSERT INTO observations VALUES(?, 'P1', ?)", (role, json.dumps(row)))
+        _, host = next(local_profiles(db, "host"))
+        _, reviewer = next(local_profiles(db, "reviewer"))
+        self.assertIsNone(host["name"])
+        self.assertEqual(host["phone"], "+351 912345678")
+        self.assertEqual(reviewer["name"], "Laura")
+        self.assertEqual(reviewer["phone"], "+44 7261867400")
+
+    def test_local_readiness_uses_only_selected_engine(self):
+        with patch("support.REPORTS") as reports, patch("support.mongo") as mongo, patch("support.es") as es:
+            (reports / "preparation.json").exists.return_value = False
+            es.return_value = {"index": {"mappings": {"_meta": {
+                "schema_version": 4, "ingestion_complete": True}}}}
+            require_ready("es")
+            mongo.assert_not_called()
+            es.reset_mock()
+            client = mongo.return_value.__enter__.return_value
+            client.__getitem__.return_value.state.find_one.return_value = {
+                "ready": True, "quote_schema_version": 1, "owner_schema_version": 2}
+            require_ready("mongo")
+            es.assert_not_called()
+
+
 class OwnerRules(unittest.TestCase):
     def fixture(self, count=40):
         hosts = {str(i): "P" + f"{i:024x}" for i in range(count)}
         activity = {
             str(i): {
-                "recent_review_count": int(i < count - 5),
-                "latest_publication_date": (
+                "published_count": int(i < count - 5),
+                "last_published_on": (
                     "2026-09-01" if i < count - 5 else "2024-01-01"
                 ),
             }
             for i in range(count)
         }
         return hosts, activity
+
+    def test_fiscal_remainders_zero_and_one(self):
+        for prefix in ("21000009", "21000004"):
+            self.assertEqual(fiscal_values(prefix + "0", Counter()), (prefix + "0", None))
+            self.assertEqual(fiscal_values(prefix + "1", Counter()), (None, "invalid_checksum"))
+
+    def test_fiscal_quality(self):
+        self.assertEqual(fiscal_values("123456789", Counter()), ("123456789", None))
+        self.assertEqual(fiscal_values("123456788", Counter()), (None, "invalid_checksum"))
+        self.assertEqual(fiscal_values("", Counter()), (None, "missing_nif"))
+        self.assertEqual(fiscal_values("12345", Counter()), (None, "invalid_format"))
+        hosts, activity = self.fixture(200)
+        owners = generate(hosts, activity)
+        disputed = [o["fiscal"] for o in owners if o["fiscal"]["issue"] == "duplicate_nif"]
+        self.assertEqual(len(disputed), 2)
+        self.assertEqual(disputed[0]["raw"], disputed[1]["raw"])
+        self.assertTrue(all(d["nif"] is None for d in disputed))
+        disputed[0]["nif"] = disputed[0]["raw"]
+        with self.assertRaises(ValueError):
+            validate_owners(owners, hosts)
 
     def test_owner_document_formats(self):
         self.assertTrue(cc_valid("000000000ZZ4"))
@@ -67,8 +127,8 @@ class OwnerRules(unittest.TestCase):
         hosts = {str(i): "P" + f"{i:024x}" for i in range(9484)}
         activity = {
             str(i): {
-                "recent_review_count": int(i < 7820),
-                "latest_publication_date": "2026-01-01" if i < 7820 else None,
+                "published_count": int(i < 7820),
+                "last_published_on": "2026-01-01" if i < 7820 else None,
             }
             for i in range(9484)
         }
@@ -103,13 +163,13 @@ class OwnerRules(unittest.TestCase):
         person = "P" + "1" * 24
         hosts = {"10": person, "20": person}
         activity = {
-            "10": {"recent_review_count": 3, "latest_publication_date": "2026-01-01"},
-            "20": {"recent_review_count": 2, "latest_publication_date": "2026-10-01"},
+            "10": {"published_count": 3, "last_published_on": "2026-01-01"},
+            "20": {"published_count": 2, "last_published_on": "2026-10-01"},
         }
         owner = generate(hosts, activity)[0]
         self.assertEqual(owner["activity"]["accommodation_count"], 2)
-        self.assertEqual(owner["activity"]["recent_review_count"], 5)
-        self.assertEqual(owner["activity"]["latest_publication_date"], "2026-10-01")
+        self.assertEqual(owner["activity"]["published_count"], 5)
+        self.assertEqual(owner["activity"]["last_published_on"], "2026-10-01")
         self.assertTrue(owner["active"])
 
     def test_owner_queries_keep_activity_snapshot_and_original(self):
@@ -132,7 +192,7 @@ class OwnerRules(unittest.TestCase):
                 validate_owners(bad, hosts)
         bad = deepcopy(records)
         bad[0]["active"] = False
-        bad[0]["activity"]["recent_review_count"] = 0
+        bad[0]["activity"]["published_count"] = 0
         with self.assertRaises(ValueError):
             validate_owners(bad, hosts)
 
@@ -154,6 +214,28 @@ class QuoteRules(unittest.TestCase):
 
     def document(self, *rows):
         return documents([{"raw": {"price_quotes": list(rows)}}], "1")[0]
+
+    def test_reference_calculation_for_temporal_boundaries(self):
+        later = self.raw("120", "2026-10-02T12:00:00Z")
+        undated = self.raw("120", None)
+        for observations, amount in [
+            ([self.raw(), later], 120),
+            ([later, self.raw()], 120),
+            ([later, undated], 120),
+            ([later, self.raw(), undated], None),
+            ([self.raw(), self.raw("120")], None),
+            ([self.raw("-10")], None),
+        ]:
+            price = reference_price(self.document(*observations))
+            self.assertEqual(price and price["amount"].to_decimal(), amount)
+
+    def test_property_pages_break_price_ties_by_listing_id(self):
+        from bson import Decimal128
+        rows = [{"property":{"listing_id":key}, "quote":{"price":{"amount":Decimal128(price)}}}
+                for key, price in [("3","100"), ("1","100"), ("2","90")]]
+        with patch("quotes.matching_properties", return_value=rows):
+            self.assertEqual(eligible_properties(None, offset=1, size=1), [rows[1]])
+            self.assertEqual(eligible_properties(None, offset=3, size=1), [])
 
     def test_price_policy_is_applied_without_changing_history(self):
         document = self.document(self.raw("120", "2026-10-02T12:00:00Z"), self.raw())

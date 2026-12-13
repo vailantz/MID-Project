@@ -22,6 +22,27 @@ from support import (
 )
 
 
+def reference_price(q):
+    """Independent L02 oracle over validated observations, including conflicting ties."""
+    rows = [o["values"] for o in q["observations"]]
+    valid = [v for v in rows if v["amount"] is not None
+             and v["currency"] in ("EUR", "USD", "GBP")
+             and v["price_basis"] in ("unspecified", "per_night", "per_stay")]
+
+    def terms(v):
+        return (v["amount"].to_decimal(), v["currency"], v["price_basis"],
+                v["checkin"], v["checkout"], v["fees_included"])
+
+    for candidate in valid:
+        alternatives = [v for v in valid if terms(v) != terms(candidate)]
+        if all(v["observed_at"] and candidate["observed_at"]
+               and v["observed_at"] < candidate["observed_at"] for v in alternatives):
+            if alternatives and any(v["observed_at"] is None for v in valid):
+                return None
+            return candidate
+    return None
+
+
 def run():
     metadata = require_ready()
     expected = read_json(REPORTS / "expected_queries.json")
@@ -32,7 +53,7 @@ def run():
     )
     assert loaded["counts"]["reviews"] == prepared["logical_reviews"]
     assert loaded["counts"]["properties"] == prepared["logical_properties"]
-    assert loaded["counts"]["people"] == prepared["person_accounts"]
+    assert loaded["counts"]["people"] == prepared["reviewer_accounts"]
     for kind in ("review", "property"):
         assert 0.04 < prepared[kind + "_rate"] < 0.06
         n = prepared["issue_multiplicity"][kind]
@@ -44,7 +65,7 @@ def run():
         expected_ids = []
         prices = {}
         for q in db.price_quotes.find({"origin": "prepared_source"}):
-            price = select_quote(q)["price"]
+            price = reference_price(q)
             if (
                 price
                 and price["currency"] == "EUR"

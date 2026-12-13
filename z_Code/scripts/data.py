@@ -263,6 +263,7 @@ def build(limit=None):
             observations += len(records)
             if n % 250000 == 0:
                 print(f"Prepared {n:,} original reviews.", flush=True)
+    reviewer_accounts = len(accounts)
     result = []
     affected_properties = 0
     quote_ids = set()
@@ -317,6 +318,7 @@ def build(limit=None):
         "injections": dict(counts),
         "examples": examples,
         "person_accounts": len(accounts),
+        "reviewer_accounts": reviewer_accounts,
         "price_quotes": {
             "logical_quotes": len(quote_ids),
             "simulated_quotes": min(DEMO_QUOTES, len(properties)),
@@ -352,7 +354,7 @@ def build(limit=None):
     prepare()
     manifest["owners_sha256"] = checksum(DATA / "owners.json")
     manifest["generated_fields"].extend(
-        ["owner identification documents", "dated owner activity and document states"]
+        ["owner identification documents", "synthetic Portuguese NIF", "dated owner activity and document states"]
     )
     return manifest
 

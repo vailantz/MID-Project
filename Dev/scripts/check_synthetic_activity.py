@@ -59,6 +59,13 @@ def verify_activity(query, check):
           and {row['source_id'] for row in simple} == sushi)
     expected_month = defaultdict(lambda: [0, 0])
     start, end = instant('2026-09-01T00:00:00+01:00'), instant('2026-10-01T00:00:00+01:00')
+    register = query((ROOT/'postgresql/07_booking_register.sql').read_text(encoding='utf-8'))
+    booked = {r['reservation_id']: r['status'] for r in records['reservations']
+              if start <= instant(r['scheduled_at']) < end}
+    attendance = {v['reservation_id']: v['party_size'] for v in records['visits'] if v['reservation_id']}
+    check('september_booking_register', len(register) == len(booked) and
+          {r['reservation_id']: r['status'] for r in register} == booked and
+          all(r['attended'] == attendance.get(r['reservation_id']) for r in register))
     for visit in records['visits']:
         if visit['establishment_source_id'] and start <= instant(visit['visited_at']) < end:
             expected_month[visit['establishment_source_id']][0] += 1

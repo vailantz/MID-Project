@@ -46,7 +46,7 @@ def counts():
 
 
 def context():
-    metadata = require_ready()
+    metadata = require_ready("es")
     if metadata["embedding_contract"] != CONTRACT:
         raise ValueError("The index uses another embedding model or configuration")
     return {"embedding_contract": CONTRACT, "source_sha256": metadata["source_sha256"]}
@@ -184,7 +184,7 @@ def verify_files(directory, manifest):
 
 
 def import_vectors(directory):
-    require_ready()
+    require_ready("es")
     old = es("GET", INDEX + "/_settings")[INDEX]["settings"]["index"].get(
         "refresh_interval", "1s"
     )

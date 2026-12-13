@@ -13,7 +13,9 @@
           "active",
           "documentation_up_to_date",
           "needs_renewal",
-          "reference_dates"
+          "reference_dates",
+          "fiscal",
+          "billing"
         ],
         "additionalProperties": false,
         "properties": {
@@ -78,8 +80,8 @@
             "bsonType": "object",
             "required": [
               "accommodation_count",
-              "recent_review_count",
-              "latest_publication_date",
+              "published_count",
+              "last_published_on",
               "period_start",
               "assessment_date"
             ],
@@ -92,14 +94,14 @@
                 ],
                 "minimum": 1
               },
-              "recent_review_count": {
+              "published_count": {
                 "bsonType": [
                   "int",
                   "long"
                 ],
                 "minimum": 0
               },
-              "latest_publication_date": {
+              "last_published_on": {
                 "bsonType": [
                   "date",
                   "null"
@@ -135,6 +137,72 @@
               },
               "status_as_of": {
                 "bsonType": "date"
+              }
+            }
+          },
+          "fiscal": {
+            "bsonType": "object",
+            "additionalProperties": false,
+            "required": [
+              "country",
+              "raw",
+              "nif",
+              "issue",
+              "is_synthetic"
+            ],
+            "properties": {
+              "country": {
+                "enum": [
+                  "PT"
+                ]
+              },
+              "raw": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ]
+              },
+              "nif": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[123][0-9]{8}$"
+              },
+              "issue": {
+                "enum": [
+                  null,
+                  "missing_nif",
+                  "invalid_format",
+                  "invalid_checksum",
+                  "duplicate_nif"
+                ]
+              },
+              "is_synthetic": {
+                "enum": [
+                  true
+                ]
+              }
+            }
+          },
+          "billing": {
+            "bsonType": "object",
+            "required": [
+              "currency",
+              "email",
+              "payout_reference"
+            ],
+            "properties": {
+              "currency": {
+                "enum": [
+                  "EUR"
+                ]
+              },
+              "email": {
+                "bsonType": "string"
+              },
+              "payout_reference": {
+                "bsonType": "string"
               }
             }
           }
@@ -394,7 +462,7 @@
               "$active",
               {
                 "$gt": [
-                  "$activity.recent_review_count",
+                  "$activity.published_count",
                   0
                 ]
               }
@@ -442,13 +510,13 @@
             "$or": [
               {
                 "$eq": [
-                  "$activity.latest_publication_date",
+                  "$activity.last_published_on",
                   null
                 ]
               },
               {
                 "$lte": [
-                  "$activity.latest_publication_date",
+                  "$activity.last_published_on",
                   "$activity.assessment_date"
                 ]
               }
@@ -461,19 +529,19 @@
                 "$and": [
                   {
                     "$ne": [
-                      "$activity.latest_publication_date",
+                      "$activity.last_published_on",
                       null
                     ]
                   },
                   {
                     "$gte": [
-                      "$activity.latest_publication_date",
+                      "$activity.last_published_on",
                       "$activity.period_start"
                     ]
                   },
                   {
                     "$lte": [
-                      "$activity.latest_publication_date",
+                      "$activity.last_published_on",
                       "$activity.assessment_date"
                     ]
                   }
@@ -563,6 +631,28 @@
           }
         ]
       }
+    },
+    {
+      "$or": [
+        {
+          "fiscal.issue": null,
+          "fiscal.nif": {
+            "$type": "string"
+          },
+          "$expr": {
+            "$eq": [
+              "$fiscal.nif",
+              "$fiscal.raw"
+            ]
+          }
+        },
+        {
+          "fiscal.issue": {
+            "$ne": null
+          },
+          "fiscal.nif": null
+        }
+      ]
     }
   ]
 }

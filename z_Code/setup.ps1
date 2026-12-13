@@ -31,5 +31,7 @@ Run-Python scripts/ingest.py --reset
 if (Test-Path 'data/embeddings/manifest.json') {
     Run-Python scripts/embeddings.py import
 }
+Run-Python scripts/platform_ops.py mdb install
 Run-Python scripts/test_databases.py
+Run-Python scripts/test_platform.py
 Write-Host 'Ready. See README.md for queries and optional semantic indexing.'

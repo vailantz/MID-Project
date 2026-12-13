@@ -4,14 +4,8 @@ from collections import Counter, defaultdict
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
-from itertools import groupby
-from pathlib import Path
-import csv
 import re
-import sqlite3
-import tempfile
 
-from rules import date_value, resolve
 from support import DATA, ROOT, REPORTS, checksum, read_json, save_json
 
 SINCE = "2025-01-01"
@@ -99,62 +93,52 @@ def property_hosts(properties):
     return hosts
 
 
+def listing_status(listing):
+    if listing == "6499":
+        return "active"
+    bucket = int(listing) % 10
+    return {0: "archived", 1: "suspended"}.get(bucket, "active")
+
+
 def activity_from_files():
-    """Reconcile publication dates once per logical review without loading the corpus."""
+    """Dated opening balance from A2 alone. Live activity uses the booking ledger."""
     hosts = property_hosts(read_json(DATA / "79189_2.json"))
-    result = defaultdict(
-        lambda: {"recent_review_count": 0, "latest_publication_date": None}
-    )
-    with tempfile.TemporaryDirectory(dir=ROOT / ".runtime") as temp:
-        db = sqlite3.connect(str(Path(temp) / "dates.sqlite"))
-        try:
-            db.execute(
-                "CREATE TABLE dates(review TEXT, listing TEXT, publication TEXT, observed TEXT)"
-            )
-            with (DATA / "79189_1.csv").open(encoding="utf-8-sig", newline="") as f:
-                batch = []
-                for raw in csv.DictReader(f):
-                    batch.append(
-                        (
-                            raw["review_id"],
-                            raw["listing_id"].removeprefix("LIS-"),
-                            date_value(raw["date"]),
-                            date_value(raw["observed_at"], True),
-                        )
-                    )
-                    if len(batch) == 5000:
-                        db.executemany("INSERT INTO dates VALUES(?,?,?,?)", batch)
-                        batch.clear()
-                db.executemany("INSERT INTO dates VALUES(?,?,?,?)", batch)
-            db.execute("CREATE INDEX review_key ON dates(review)")
-            for key, records in groupby(
-                db.execute(
-                    "SELECT review,listing,publication,observed FROM dates ORDER BY review"
-                ),
-                lambda x: x[0],
-            ):
-                rows = list(records)
-                if len({row[1] for row in rows}) != 1 or rows[0][1] not in hosts:
-                    raise ValueError("Invalid owner activity reference " + key)
-                observations = [
-                    {
-                        "record_id": key,
-                        "raw": {"date": row[2], "observed_at": row[3]},
-                        "values": {"date": row[2], "observed_at": row[3]},
-                        "flags": [],
-                    }
-                    for row in rows
-                ]
-                published = resolve(observations, ["date"])["date"]
-                if published and published <= AS_OF:
-                    d = result[rows[0][1]]
-                    d["recent_review_count"] += published >= SINCE
-                    d["latest_publication_date"] = max(
-                        d["latest_publication_date"] or published, published
-                    )
-        finally:
-            db.close()
-    return hosts, dict(result)
+    return hosts, {key: {"published_count": 1, "last_published_on": "2026-01-01"}
+                   for key in hosts if listing_status(key) == "active"}
+
+
+def nif_digit(prefix):
+    total = sum(int(d) * weight for d, weight in zip(prefix, range(9, 1, -1)))
+    remainder = total % 11
+    return "0" if remainder < 2 else str(11 - remainder)
+
+
+def simulated_nif(index):
+    prefix = str(21000000 + index)
+    number = prefix + nif_digit(prefix)
+    case = index % 200
+    if case == 195:
+        return None
+    if case == 196:
+        return number[:5]
+    if case == 197:
+        return prefix + str((int(number[-1]) + 1) % 10)
+    if case == 199:
+        return simulated_nif(index - 1)
+    return number
+
+
+def fiscal_values(raw, counts):
+    """Both claimants retain their raw number when a fiscal identity is disputed."""
+    if raw is None or raw == "":
+        return None, "missing_nif"
+    if not isinstance(raw, str) or not re.fullmatch(r"[123][0-9]{8}", raw):
+        return None, "invalid_format"
+    if raw[-1] != nif_digit(raw[:8]):
+        return None, "invalid_checksum"
+    if counts[raw] > 1:
+        return None, "duplicate_nif"
+    return raw, None
 
 
 def generate(hosts, listing_activity):
@@ -168,26 +152,29 @@ def generate(hosts, listing_activity):
     facts = {}
     for person, listings in by_person.items():
         dates = [
-            listing_activity.get(k, {}).get("latest_publication_date") for k in listings
+            listing_activity.get(k, {}).get("last_published_on") for k in listings
         ]
         dates = [d[:10] for d in dates if d]
         facts[person] = {
             "accommodation_count": len(listings),
-            "recent_review_count": sum(
-                listing_activity.get(k, {}).get("recent_review_count", 0)
+            "published_count": sum(
+                listing_activity.get(k, {}).get("published_count", 0)
                 for k in listings
             ),
-            "latest_publication_date": max(dates, default=None),
+            "last_published_on": max(dates, default=None),
             "period_start": SINCE,
             "assessment_date": AS_OF,
         }
-    active = [p for p in ranked if facts[p]["recent_review_count"] > 0]
-    inactive = [p for p in ranked if facts[p]["recent_review_count"] == 0]
+    active = [p for p in ranked if facts[p]["published_count"] > 0]
+    inactive = [p for p in ranked if facts[p]["published_count"] == 0]
     expired = set(
         active[: min(30, len(active))] + inactive[: round(len(inactive) * 357 / 1664)]
     )
     records = []
+    numbers = [simulated_nif(i) for i in range(len(ranked))]
+    counts = Counter(numbers)
     for i, person in enumerate(ranked):
+        nif, issue = fiscal_values(numbers[i], counts)
         expiry = calendar(AS_OF) + timedelta(
             days=-(i % 365 + 1) if person in expired else 365 + i % 1825
         )
@@ -198,8 +185,12 @@ def generate(hosts, listing_activity):
             "person_id": person,
             "document_key": validate_document(document),
             "identity_document": document,
+            "fiscal": {"country": "PT", "raw": numbers[i], "nif": nif,
+                       "issue": issue, "is_synthetic": True},
+            "billing": {"currency": "EUR", "email": f"host{i}@example.invalid",
+                        "payout_reference": f"SIM-{i:05d}"},
             "activity": facts[person],
-            "active": facts[person]["recent_review_count"] > 0,
+            "active": facts[person]["published_count"] > 0,
             "documentation_up_to_date": person not in expired,
             "needs_renewal": person in expired,
             "reference_dates": {"activity_as_of": AS_OF, "status_as_of": AS_OF},
@@ -212,7 +203,12 @@ def generate(hosts, listing_activity):
 def validate_owners(records, hosts):
     seen_person, seen_owner, seen_document = set(), set(), set()
     property_counts = Counter(hosts.values())
+    counts = Counter(o["fiscal"]["raw"] for o in records if isinstance(o["fiscal"]["raw"], str))
     for owner in records:
+        fiscal = owner["fiscal"]
+        if (fiscal["country"] != "PT" or fiscal["is_synthetic"] is not True
+                or (fiscal["nif"], fiscal["issue"]) != fiscal_values(fiscal["raw"], counts)):
+            raise ValueError("Inconsistent fiscal record")
         key = validate_document(owner.get("identity_document"))
         person = owner["person_id"]
         if not isinstance(person, str) or not re.fullmatch(r"P[0-9a-f]{24}", person):
@@ -231,11 +227,11 @@ def validate_owners(records, hosts):
         a = owner["activity"]
         start, end = calendar(a["period_start"]), calendar(a["assessment_date"])
         latest = (
-            calendar(a["latest_publication_date"])
-            if a["latest_publication_date"]
+            calendar(a["last_published_on"])
+            if a["last_published_on"]
             else None
         )
-        count = a["recent_review_count"]
+        count = a["published_count"]
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             raise ValueError("Invalid owner activity count")
         if (
@@ -249,7 +245,7 @@ def validate_owners(records, hosts):
         if a["accommodation_count"] != property_counts[person]:
             raise ValueError("Owner property count disagrees")
         if key != owner["document_key"] or owner["active"] != (
-            a["recent_review_count"] > 0
+            a["published_count"] > 0
         ):
             raise ValueError("Contradictory owner state")
         current = calendar(owner["identity_document"]["expires_on"]) >= calendar(
@@ -273,6 +269,7 @@ def prepare(listing_activity=None):
     report = {
         "status": "PASS",
         "owners": len(records),
+        "fiscal": dict(Counter(o["fiscal"]["issue"] or "accepted" for o in records)),
         "activity_since": SINCE,
         "assessed_on": AS_OF,
         "prepared_at": datetime.now(timezone.utc).isoformat(),
@@ -287,11 +284,11 @@ def prepare(listing_activity=None):
             )
         ),
         "source_sha256": {
-            name: checksum(DATA / name) for name in ("79189_1.csv", "79189_2.json")
+            name: checksum(DATA / name) for name in ("79189_2.json",)
         },
         "owners_sha256": checksum(DATA / "owners.json"),
         "generated_fields": [
-            "synthetic owner identification",
+            "synthetic owner identification and Portuguese NIF",
             "expiry lifecycle",
             "dated owner activity",
         ],
@@ -310,7 +307,7 @@ def load_prepared():
     ):
         raise ValueError("Owner preparation is incomplete or its input changed")
     if report["source_sha256"] != {
-        name: checksum(DATA / name) for name in ("79189_1.csv", "79189_2.json")
+        name: checksum(DATA / name) for name in ("79189_2.json",)
     }:
         raise ValueError("Owners were prepared from another input generation")
     return records
@@ -320,7 +317,7 @@ def bson_owner(owner):
     d = deepcopy(owner)
     for block, fields in [
         ("identity_document", ["expires_on"]),
-        ("activity", ["latest_publication_date", "period_start", "assessment_date"]),
+        ("activity", ["last_published_on", "period_start", "assessment_date"]),
         ("reference_dates", ["activity_as_of", "status_as_of"]),
     ]:
         for field in fields:
@@ -342,21 +339,40 @@ def document_status(owner, as_of=None):
     return result
 
 
-def read_owners(database, as_of=None, renewal_only=False, owner_id=None):
+def read_owners(database, as_of=None, renewal_only=False, owner_id=None, nif=None, fiscal_issues=False):
     state = database.state.find_one({"_id": "ingestion"}) or {}
-    if state.get("owner_schema_version") != 1:
+    if state.get("owner_schema_version") != 2:
         raise RuntimeError("Load the Owner model with align_owners.py first")
     at = calendar(as_of or date.today().isoformat()).isoformat()
     query = {"owner_id": owner_id} if owner_id else {}
     result = []
+    if nif is not None:
+        if fiscal_values(nif, Counter())[1]:
+            raise ValueError("Expected a nine-digit personal NIF with a valid check digit")
+        query["fiscal.nif"] = {"$eq": nif, "$type": "string"}
+    if fiscal_issues:
+        query["fiscal.issue"] = {"$ne": None}
+    from stays import state
+    active = set()
+    for c in database.calendars.find(query if owner_id else {}, {"owner_id":1,"events":1}):
+        current = state(c, at + "T23:59:59.999999+00:00")
+        if current["status"] == "active" or any(
+                b["status"] in ("confirmed", "completed") and b["end"] >= at[:4]+"-01-01"
+                for b in current["bookings"].values()):
+            active.add(c["owner_id"])
     for owner in database.owners.find(query).sort("owner_id", 1):
+        person = database.people.find_one({"person_id":owner["person_id"]})
+        document = next((old for old in person["previous_documents"] if old["replaced_at"][:10] > at),
+                        person["identity_document"])
+        owner.update(identity_document=document, document_key=validate_document(document),
+                     active=owner["owner_id"] in active, active_on=at)
         owner = document_status(owner, at)
         if renewal_only and not (owner["active"] and owner["needs_renewal"]):
             continue
         result.append(
             {
                 "owner": owner,
-                "person": database.people.find_one({"person_id": owner["person_id"]}),
+                "person": person,
                 "accommodations": list(
                     database.accommodation.find(
                         {"owner_id": owner["owner_id"]},

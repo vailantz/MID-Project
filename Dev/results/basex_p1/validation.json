@@ -1,8 +1,7 @@
 {
   "status": "passed",
-  "executed_at": "2026-11-16T23:07:15+00:00",
+  "executed_at": "2026-12-12T16:14:39+00:00",
   "database": "tiago_culture_p1",
-  "state": "C:\\Users\\tiago\\OneDrive\\Documentos\\Mestrado\\MID\\Projeto\\Dev\\.runtime\\basex_p1",
   "checks": [
     "approved_xml_hash_and_working_copy",
     "pinned_basex_12_4_jar",
@@ -31,6 +30,7 @@
     "field_profile_website",
     "field_profile_description",
     "complex_contact_and_provenance_query",
+    "parish_directory",
     "repeated_names_reported_not_merged",
     "xsd_accepts_semantic_case_sourceRef",
     "xquery_detects_semantic_case_sourceRef",
@@ -42,10 +42,10 @@
     "original_xml_xsd_and_scenario_unchanged"
   ],
   "postgresql_started": false,
-  "reused_existing_database": false,
-  "checks_passed": 36,
+  "reused_existing_database": true,
+  "checks_passed": 37,
   "xml_sha256": "0185748cede2d0383577ea74e062ac0ee268e15f6ac8b20d203c57718c492f0a",
-  "xsd_sha256": "96e1569db1e180a6b042ac0e1adcb340855db0d874eb65a1913f2fd75947a79d",
+  "xsd_sha256": "e6f4827c606eb297a261f48a020a7fc350ced29c4c49a9f513abb96717a0e881",
   "basex_jar_sha256": "3975bc91acfadd1c139872dd9fc154f2fc7a166792509c7665501089edf5e301",
   "counts": {
     "museum": 67,
@@ -101,5 +101,5 @@
     "Structural validity and usable contact text do not establish real-world truth or current availability.",
     "Names are not identities. No deduplication or PostgreSQL queries performed."
   ],
-  "finished_at": "2026-11-16T23:07:40+00:00"
+  "finished_at": "2026-12-12T16:14:51+00:00"
 }

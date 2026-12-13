@@ -6,7 +6,7 @@ One self-contained query for each MongoDB collection and ES index. Run from
 | File | Default query |
 |---|---|
 | `es_reviews.json` | Recent reviews containing both quiet and apartment, score 4–5; highlights and aggregate statistics |
-| `es_people.json` | People named Ana with a known phone; roles, owner identification, history and aggregate statistics |
+| `es_people.json` | People named Ana with a known phone; reviewer role, history and aggregate statistics |
 | `mongo_accommodation.py` | Lisboa, capacity 2–8, Wifi and Kitchen, rating at least 4.8; location, host/owner links and history |
 | `mongo_people.py` | Host profiles with a known Portugal/UK phone; identity, contact, roles and history |
 | `mongo_owners.py` | Active owners with documents expired on `AS_OF`; identity, activity and recalculated document status |
@@ -60,7 +60,7 @@ Invoke-RestMethod -Method Post `
 ```
 
 Edit `query.bool.must` for text, `filter` for required restrictions, and `must_not`
-for exclusions. `terms` on roles accepts either listed role. `match` with
+for exclusions. the role filter selects reviewer profiles. `match` with
 `operator: "and"` requires all words; replace it with `match_phrase` for a phrase.
 Remove text clauses to browse by filters alone.
 

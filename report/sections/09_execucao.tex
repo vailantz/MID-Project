@@ -7,12 +7,39 @@ Execution follows three stages: prepare the source data, load it into the corres
 \subsection{Sources B1 and B2 --- Tiago}
 Restaurant and activity data are prepared and validated in PostgreSQL. Cultural heritage data are structured as XML, validated against the schema and queried through BaseX.
 
-Validation distinguishes the restaurant catalogue from the activity scenario: 16 checks assess the catalogue, while 38 assess the catalogue with activity. PostgreSQL tests run in an isolated instance, which can remain available for interactive queries during the demonstration. The cultural catalogue is validated against its XML schema and loaded into BaseX, where 36 assertions assess its structure and consistency.
+Validation distinguishes the restaurant catalogue from the activity scenario: 16 checks assess the catalogue, while 39 assess the catalogue with activity. PostgreSQL tests run in an isolated instance, which can remain available for interactive queries during the demonstration. The cultural catalogue is validated against its XML schema and loaded into BaseX, where 37 assertions assess its structure and consistency.
 
 \subsection{Sources A1 and A2 --- Gonçalo}
-Accommodation data are prepared and loaded into MongoDB, while guest reviews are indexed in Elasticsearch. Validation covers data quality, relationships between entities, price reconciliation and owner-document status.
+Setup imports both extracts and installs the calendars and guest accounts. Run the initial counts on a fresh installation. Later reservations, renewals and reviews change the live results. Back up any local changes before running setup again.
 
 Owner-document queries assess validity at an explicit reference date. On 13 November 2026, the scenario contains 30 active owners whose documents require renewal. Queries distinguish document validity from owner activity and return the owner and associated profile alongside accommodation information.
 
 \subsection{Optional Vector Search}
-Vector search complements lexical retrieval with semantic similarity. The experiment uses Qwen3-Embedding-4B to produce 1\,024-dimensional vectors and was tested with a 32 GB GPU. Encoding can resume after interruption, and vector coverage is measured separately from source loading. BM25 searches the available canonical text; kNN searches the vectorised subset. The model and encoding approach are described in Section~\ref{subsec:modelos_goncalo}.
+Qwen3-Embedding-4B produces 1\,024-dimensional vectors. The original run used a 32 GB GPU. New or edited text requires a further encoding pass. Both public search modes require published status. The lexical index can serve approved text as soon as the index refreshes.
+
+\clearpage
+\subsection{Running the examples}
+From the repository root, follow the prerequisites in \texttt{README.md}. Use \texttt{run.cmd} from the Dev directory with \texttt{pg} followed by \texttt{sql} for L03 and \texttt{xml} for L04. The booking register is in \texttt{07\_booking\_register.sql}. The parish directory is available through \texttt{run xquery 07\_parish\_directory} after validation.
+
+From \texttt{z\_Code}, run the following PowerShell commands. Setup replaces the project's local databases and restores the supplied vectors. Subsequent sessions only require the service start script.
+\begin{lstlisting}
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+$py = ".\.venv\Scripts\python.exe"
+& $py scripts/ingest.py --quiet-count
+& $py scripts/ingest.py --search quiet --since 2025-01-01 --page 2
+& $py scripts/platform_ops.py mdb shortlist '@examples/january.json'
+& $py scripts/platform_ops.py es trends '@examples/listing.json'
+& $py scripts/test_platform.py
+& $py scripts/ingest.py --nif 210000007
+& $py scripts/test_databases.py
+& $py scripts/audit.py
+\end{lstlisting}
+
+\subsection{Reproducing the two experiments}
+The two validation runs use dedicated names for the database and indices. They require running local services, the base Python environment and the two original extracts. From \texttt{z\_Code}, run the following in PowerShell.
+\begin{lstlisting}
+powershell -ExecutionPolicy Bypass -File .\validate.ps1 -Trial
+powershell -ExecutionPolicy Bypass -File .\validate.ps1
+.\.venv\Scripts\python.exe scripts/verify_archive.py
+\end{lstlisting}
+The first command prepares the first 50\,000 reviews in file order. The second uses every review. Each run reads all listings and generates its own input, intermediate files and aggregate evidence. These runs omit the vector import so that the local tests can run without a GPU. The normal setup above restores the supplied vectors. To check the spatial boundary cases and the visit fixtures, run \texttt{python report/check\_cases.py} from the repository root.

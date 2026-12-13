@@ -6,8 +6,8 @@ The core goal is to model and query complementary urban tourism subtopics across
 
 - **Source B1 — Restaurants & Local Activity (PostgreSQL 16):** Relational catalogue of 5,261 Lisbon dining establishments and 12,167 cuisine/venue-type label associations (Tripadvisor snapshot), paired with a deterministic activity scenario (12 group representatives, 19 reservations, and 28 visits) enforced by natural composite candidate keys and declarative `CHECK` / `FOREIGN KEY` constraints.
 - **Source B2 — Cultural Heritage (BaseX 12.4 Native XML):** Hierarchical XML catalogue of 130 municipal cultural records (67 museums and 63 monuments from Câmara Municipal de Lisboa), validated against `catalogue.xsd` (`xs:key` / `xs:keyref`, `xsi:nil`) and queried via XPath and XQuery.
-- **Source A1 — Guest Reviews Corpus (Elasticsearch):** Inverted lexical (BM25) and optional vector (`int8_hnsw`, 1,024-dim Qwen3-Embedding-4B) index over 1,950,076 logical guest reviews (1,964,992 observations) and 1,762,796 person profiles from Inside Airbnb.
-- **Source A2 — Accommodation & Price Quotes (MongoDB):** Document database storing 25,020 accommodation listings, 9,484 host/owner profiles with identity-document validation, and 23,661 price-quote families (24,861 monetary observations), with `2dsphere` geospatial indexing and JSON Schema validators.
+- **Source A1 — Guest reviews and moderation (Elasticsearch):** Inverted lexical (BM25) and optional vector (`int8_hnsw`, 1,024-dim Qwen3-Embedding-4B) index over 1,950,076 logical guest reviews (1,964,992 observations) and 1,754,187 reviewer profiles from Inside Airbnb.
+- **Source A2 — Booking and pricing (MongoDB):** Document database storing 25,020 accommodation listings, 9,484 host/owner profiles with billing and tax validation, 4,995 guests, calendar histories, bookings, simulated payments and 23,661 price-quote families (24,861 monetary observations), with `2dsphere` geospatial indexing and JSON Schema validators.
 
 ---
 
@@ -16,7 +16,7 @@ The core goal is to model and query complementary urban tourism subtopics across
 The formal academic report for **Project P1** is available in [`report/`](report/):
 
 - **[English Report (PDF)](report/Report_P1.pdf)** — Compiled Project P1 report
-- Complete LaTeX source files (`main.tex`, `sections/`), ER diagrams (`der_tiago.png`, `der_goncalo_owner_en.pdf`), and bibliography are maintained in [`report/`](report/).
+- Complete LaTeX source files (`main.tex`, `sections/`), four source-specific sets of conceptual, logical and physical models, and bibliography are maintained in [`report/`](report/).
 
 ---
 
@@ -24,16 +24,16 @@ The formal academic report for **Project P1** is available in [`report/`](report
 
 | Directory / File | Description |
 | :--- | :--- |
-| [`report/`](report/) | Compiled Project P1 report ([`Report_P1.pdf`](report/Report_P1.pdf)), ER diagrams ([`der_tiago.png`](report/der_tiago.png), [`der_goncalo_owner_en.pdf`](report/der_goncalo_owner_en.pdf)), and complete LaTeX source files ([`main.tex`](report/main.tex), [`sections/`](report/sections/)). |
+| [`report/`](report/) | Compiled Project P1 report ([`Report_P1.pdf`](report/Report_P1.pdf)), four source-specific sets of conceptual, logical and physical models, and complete LaTeX source files ([`main.tex`](report/main.tex), [`sections/`](report/sections/)). |
 | [`Dev/`](Dev/) | Implementation of **Sources B1 (PostgreSQL 16)** and **B2 (BaseX 12.4 XML)**: schemas, profiling/loading/validation scripts, SQL & XQuery queries, synthetic activity fixtures, and validation reports. |
 | [`Dev/run.cmd`](Dev/run.cmd) | Make-style shortcut runner (`run all`, `run pg`, `run sql`, `run psql`, `run xml`, `run xquery`, `run clean`) with automatic UTF-8 configuration. |
 | [`Dev/data/`](Dev/data/) | Municipal cultural XML working copy (`cultural_catalogue.xml`), deterministic synthetic activity fixtures (`synthetic_activity.json`), and SHA-256 provenance manifest (`provenance.json`). |
-| [`Dev/postgresql/`](Dev/postgresql/) | Relational 3NF schema (`01_schema.sql`), deterministic generated SQL (`generated/full_catalogue.sql`, `generated/synthetic_activity.sql`), quality checks (`04_quality.sql`), GAV views (`05_views_and_unfolding.sql`), and P1 activity queries (`06_p1_activity_queries.sql`). |
+| [`Dev/postgresql/`](Dev/postgresql/) | Relational schema (`01_schema.sql`), deterministic generated SQL (`generated/full_catalogue.sql`, `generated/synthetic_activity.sql`), quality checks (`04_quality.sql`), GAV views (`05_views_and_unfolding.sql`), and P1 activity queries (`06_p1_activity_queries.sql`). |
 | [`Dev/xml_basex/`](Dev/xml_basex/) | XML Schema (`catalogue.xsd`) and XQuery scripts (`01_museums.xq` to `06_p1_quality.xq`) over the municipal cultural catalogue (`Dev/data/cultural_catalogue.xml`). |
 | [`Dev/scripts/`](Dev/scripts/) | Automated Python and PowerShell preparation and verification scripts (`profile_source.py`, `prepare_full_catalogue.py`, `prepare_synthetic_activity.py`, `check_full_catalogue.py`, `check_basex_p1.py`, `basex_p1.ps1`). |
 | [`Dev/results/`](Dev/results/) | Consolidated execution logs, SHA-256 provenance manifests, XML/XQuery outputs (`basex_p1/`), and JSON validation reports. |
 | [`z_Code/`](z_Code/) | Sources A1 (Elasticsearch) and A2 (MongoDB): preparation, loading, local queries, tests and completed review embeddings. |
-| [`z_Code/docs/entity_examples.pdf`](z_Code/docs/entity_examples.pdf) | Two stored examples of each A1/A2 entity. |
+| [`z_Code/docs/entity_examples.pdf`](z_Code/docs/entity_examples.pdf) | Stored A1/A2 examples and calendar events. |
 | [`Fontes/`](Fontes/) | Preserved original datasets and provenance metadata (`Tripadvisor_Kaggle/`, `Camara_Municipal/`, `InsideAirbnb/`). |
 | [`Docs/`](Docs/) | Official course project brief ([`DMI_Projects_2026_2027.pdf`](Docs/DMI_Projects_2026_2027.pdf)) and project proposal ([`project_proposal.pdf`](Docs/project_proposal.pdf)). |
 
@@ -76,29 +76,40 @@ From [`Dev/`](Dev/), use the [`run.cmd`](Dev/run.cmd) shortcut runner (works in 
 cd Dev
 
 run           # Display all available shortcut commands
-run all       # Run full pipeline (CSV profile + 38 PostgreSQL checks + 36 BaseX XML checks)
+run all       # Run full pipeline (CSV profile + 39 PostgreSQL checks + 37 BaseX XML checks)
 run profile   # Profile the original Lisbon CSV extract (5,261 establishments)
-run pg        # Launch isolated PostgreSQL B1 (port 55441), run 38 checks, and keep open
+run pg        # Launch isolated PostgreSQL B1 (port 55441), run 39 checks, and keep open
 run sql       # Execute P1 SQL queries (06_p1_activity_queries.sql) against open instance
 run psql      # Open interactive PostgreSQL shell (tiago_p1=#) in UTF-8
-run xml       # Validate XML against XSD and run all 36 BaseX B2 checks
-run xquery    # Execute BaseX XQuery scripts (02_counts.xq, 01_museums.xq, or custom .xq)
+run xml       # Validate XML against XSD and run all 37 BaseX B2 checks
+run xquery    # Display the seven validated XQuery results
+run xquery 07_parish_directory  # Santa Maria Maior monuments
 run clean     # Clean temporary runtime folders (.runtime and __pycache__)
 ```
 
 ### Step 3: Run & Validate Sources A1 (Elasticsearch) and A2 (MongoDB)
+See [the platform guide](z_Code/PLATFORM.md) for bookings, payments, availability, credential renewal and review moderation. Setup rebuilds the project stores. Preserve any live changes first.
+
 From the repository root (A1/A2 only):
 
 ```powershell
 cd z_Code
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 
-.\.venv\Scripts\python.exe scripts/ingest.py --properties
+.\.venv\Scripts\python.exe scripts/ingest.py --quiet-count
+.\.venv\Scripts\python.exe scripts/ingest.py --search quiet --since 2025-01-01 --page 1 --size 5
+.\.venv\Scripts\python.exe scripts/platform_ops.py mdb shortlist '@examples/january.json'
+.\.venv\Scripts\python.exe scripts/ingest.py --nif 210000007
+.\.venv\Scripts\python.exe scripts/ingest.py --fiscal-issues
 .\.venv\Scripts\python.exe scripts/ingest.py --quotes 6499 --quote-policy latest-valid
 .\.venv\Scripts\python.exe scripts/ingest.py --search "quiet apartment"
 .\.venv\Scripts\python.exe scripts/ingest.py --renewals --as-of 2026-11-13
 .\.venv\Scripts\python.exe scripts/test_databases.py
 ```
+
+[Validation evidence](z_Code/evidence/) includes the reduced and full database checks. See [reproduction steps](z_Code/README.md#reproducing-the-evidence). Run `python report/check_cases.py` from the repository root to verify the example boundaries, Lisbon labels and visit counts.
+
+The report specifies four local examples (L01-L04) and twelve planned global queries (Q01-Q12). The September booking register is in `Dev/postgresql/07_booking_register.sql`.
 
 Setup prepares the originals, loads MongoDB/Elasticsearch and imports the completed
 embeddings supplied through Git LFS. No review embedding generation is needed.
@@ -125,7 +136,7 @@ GPU setup and semantic-query commands are in [`z_Code/README.md`](z_Code/README.
 
 ## Credits
 
-This project made limited use of generative AI tools (conversational LLM assistants) to support LaTeX formatting, text revision, and auxiliary profiling and diagram-generation scripts. All schemas, integrity constraints, reconciliation rules, code, and queries were locally executed and verified by the authors, who assume full responsibility for the submitted work.
+Generative AI assisted with code development, testing, diagrams, LaTeX and editing. The authors are responsible for the submitted work.
 
 ---
 

@@ -1,0 +1,21 @@
+\begin{table}[H]\centering\small
+\caption{Effects of changing the review input while retaining all listings.}
+\begin{tabular}{lrr}\toprule
+Measure & First 50\,000 reviews & Full run\\\midrule
+Reviewers & 49\,552 & 1\,754\,187 \\
+Accounts in both roles & 14 & 875 \\
+Recent matches for quiet & 368 & 26\,598 \\
+Imported price filter & 1\,938 & 1\,930 \\
+Bookable offers (L02) & 4\,086 & 4\,076 \\
+Active owners & 8\,249 & 8\,249 \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\small
+\caption{MongoDB winning plans for the full input.}
+\begin{tabular}{lrrr}\toprule
+Index & Keys examined & Documents examined & Returned\\\midrule
+\texttt{fiscal.nif\_1} & 1 & 1 & 1 \\
+\texttt{location.point\_2dsphere} & 1\,995 & 1\,886 & 1\,313 \\
+\bottomrule\end{tabular}\end{table}
+Both runs use identical calendar rules. The random generator processes reviews first, so changing the input length changes which listing fields receive errors. This accounts for the ten-offer difference in L02. The imported price filter checks historical evidence separately.
+
+The first lookup uses the accepted synthetic NIF 210000007 and the type predicate of the partial index. The second uses a 400 m radius around longitude $-9.14$ and latitude $38.71$. The spatial index narrows the candidate set before the exact distance check. These measurements depend on the input and server version.

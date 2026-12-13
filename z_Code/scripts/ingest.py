@@ -10,6 +10,7 @@ import json
 import sqlite3
 import regex
 import requests
+from identity import credentials, review_fields, reviewer_identity
 from rules import normalize, resolve
 from quotes import (
     documents as quote_documents,
@@ -48,8 +49,7 @@ def prepare_stage():
     db = sqlite3.connect(path)
     db.executescript(
         "CREATE TABLE observations(kind TEXT, entity TEXT, payload TEXT);"
-        "CREATE TABLE profiles(person_id TEXT PRIMARY KEY, payload TEXT);"
-        "CREATE TABLE canonical_reviews(review_id TEXT PRIMARY KEY, person_id TEXT, listing_id TEXT, payload TEXT);"
+        "CREATE TABLE profiles(person_id TEXT PRIMARY KEY);"
     )
     batch = []
     stats = Counter()
@@ -86,7 +86,7 @@ def prepare_stage():
             batch.append((kind, identity, json.dumps(entry, ensure_ascii=False)))
             batch.append(
                 (
-                    "person",
+                    profile_raw["role"],
                     person,
                     json.dumps(
                         {
@@ -94,7 +94,6 @@ def prepare_stage():
                             "raw": profile_raw,
                             "values": profile,
                             "flags": pflags,
-                            "role": "reviewer" if kind == "review" else "host",
                         },
                         ensure_ascii=False,
                     ),
@@ -136,6 +135,18 @@ def families(db, kind):
     )
     for key, group in groupby(rows, key=lambda row: row[0]):
         yield key, [json.loads(row[1]) for row in group]
+
+
+def local_profiles(db, role):
+    """Keep account evidence within the source that collected it."""
+    for key, observations in families(db, role):
+        profile = resolve(observations, ["name", "phone"])
+        profile.update(person_id=key, roles=[role])
+        profile["quality_flags"] = [
+            flag for flag in profile["quality_flags"]
+            if flag not in ("exact_duplicate_observation", "multiple_observations")
+        ]
+        yield key, profile
 
 
 def bulk(index, documents):
@@ -221,7 +232,7 @@ def ingest(reset):
         cache = vector_cache()
         db, stats = prepare_stage()
         metadata = {
-            "schema_version": 3,
+            "schema_version": 4,
             "embedding_contract": CONTRACT,
             "sha256": manifest["sha256"]["79189_1.csv"],
             "source_sha256": manifest["sha256"],
@@ -239,6 +250,7 @@ def ingest(reset):
         database.state.replace_one(
             {"_id": "ingestion"}, {"_id": "ingestion", "ready": False}, upsert=True
         )
+        database.drop_collection("calendars")
         for collection in ("accommodation", "people", "owners", "price_quotes"):
             database.drop_collection(collection)
             database.create_collection(
@@ -247,49 +259,33 @@ def ingest(reset):
                     ROOT / "database" / (collection + "_validator.json")
                 ),
             )
-        mongo_people = []
+        issued = {o["person_id"]: o["identity_document"] for o in owner_input}
 
-        def profiles():
-            for key, observations in families(db, "person"):
-                d = resolve(observations, ["name", "phone"])
-                d.update(person_id=key, roles=sorted({o["role"] for o in observations}))
-                d["quality_flags"] = [
-                    f
-                    for f in d["quality_flags"]
-                    if f not in ("exact_duplicate_observation", "multiple_observations")
-                ]
-                db.execute(
-                    "INSERT INTO profiles VALUES(?,?)",
-                    (key, json.dumps(d, ensure_ascii=False)),
-                )
-                if "host" in d["roles"]:
-                    phone = d["phone"]
-                    country = next(
-                        (
-                            c
-                            for c in COUNTRIES
-                            if phone and phone.startswith("+" + c[3] + " ")
-                        ),
-                        None,
-                    )
-                    host = {
-                        **d,
-                        "_id": key,
-                        "phone_number": phone.split(" ")[1] if phone else None,
-                        "phone_country": country[1] if country else None,
-                    }
-                    host.pop("phone")
-                    mongo_people.append(bson_dates(host))
-                    if len(mongo_people) >= 500:
-                        database.people.insert_many(mongo_people)
-                        mongo_people.clear()
+        def reviewers():
+            for i, (key, profile) in enumerate(local_profiles(db, "reviewer")):
+                profile.update(reviewer_identity(key, i, issued))
+                db.execute("INSERT INTO profiles VALUES(?)", (key,))
                 stats["people"] += 1
-                yield key, d
-            if mongo_people:
-                database.people.insert_many(mongo_people)
+                yield key, profile
 
         try:
-            bulk(PEOPLE_INDEX, profiles())
+            hosts = []
+            for key, host in local_profiles(db, "host"):
+                host.update(credentials(issued[key]))
+                phone = host.pop("phone")
+                host.update(
+                    _id=key,
+                    phone_number=phone.split()[1] if phone else None,
+                    phone_country=next((c[1] for c in COUNTRIES
+                                        if phone and phone.startswith("+" + c[3] + " ")), None),
+                )
+                hosts.append(bson_dates(host))
+                if len(hosts) == 500:
+                    database.people.insert_many(hosts)
+                    hosts.clear()
+            if hosts:
+                database.people.insert_many(hosts)
+            bulk(PEOPLE_INDEX, reviewers())
             db.commit()
             valid_properties = {
                 row[0]
@@ -319,6 +315,7 @@ def ingest(reset):
                         raise ValueError("Dangling review reference " + key)
                     d = resolve(observations, ["date", "comments", "review_score"])
                     d.update(review_id=key, listing_id=listing, person_id=person)
+                    d.update(review_fields(d))
                     vector = (
                         cache.get(text_key(d["comments"])) if d["comments"] else None
                     )
@@ -337,18 +334,6 @@ def ingest(reset):
                         )
                     ):
                         quiet[listing] += 1
-                    db.execute(
-                        "INSERT INTO canonical_reviews VALUES(?,?,?,?)",
-                        (
-                            key,
-                            person,
-                            listing,
-                            json.dumps(
-                                {k: v for k, v in d.items() if k != "embedding"},
-                                ensure_ascii=False,
-                            ),
-                        ),
-                    )
                     stats["reviews"] += 1
                     if stats["reviews"] % 250000 == 0:
                         print(
@@ -427,6 +412,7 @@ def ingest(reset):
             database.accommodation.create_index([("location.point", "2dsphere")])
             database.accommodation.create_index("host_person_id")
             database.people.create_index("person_id", unique=True)
+            database.people.create_index("document_keys", unique=True)
             from align_owners import install
 
             install(owner_input, database)
@@ -479,15 +465,21 @@ def ingest(reset):
             db.close()
 
 
-def search(text):
-    require_ready()
+def search(text, since=None, offset=0, size=5):
+    require_ready("es")
     result = es(
         "POST",
         INDEX + "/_search",
         {
-            "size": 5,
-            "_source": {"excludes": ["embedding"]},
-            "query": {"match": {"comments": text}},
+            "from": offset,
+            "size": size,
+            "track_total_hits": True,
+            "sort": ["_score", {"review_id": "asc"}],
+            "_source": ["review_id", "listing_id", "person_id", "date", "comments", "review_score", "components", "status"],
+            "query": {"bool": {
+                "must": [{"match": {"comments": text}}],
+                "filter": [{"term": {"status": "published"}}] + ([{"range": {"date": {"gte": since}}}] if since else []),
+            }},
             "highlight": {"fields": {"comments": {}}},
         },
     )
@@ -495,13 +487,13 @@ def search(text):
     people = (
         {
             d["_id"]: d["_source"]
-            for d in es("POST", PEOPLE_INDEX + "/_mget", {"ids": ids})["docs"]
+            for d in es("POST", PEOPLE_INDEX + "/_mget?_source_includes=person_id,name", {"ids": ids})["docs"]
             if d.get("found")
         }
         if ids
         else {}
     )
-    return [
+    hits = [
         {
             "review": h["_source"],
             "person": people.get(h["_source"]["person_id"]),
@@ -510,44 +502,71 @@ def search(text):
         }
         for h in result["hits"]["hits"]
     ]
+    return {"total": result["hits"]["total"]["value"], "hits": hits} if since else hits
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--reset", action="store_true")
     parser.add_argument("--search")
+    parser.add_argument("--since", help="Inclusive publication date for --search")
+    parser.add_argument("--page", type=int, default=1)
+    parser.add_argument("--size", type=int, default=5)
+    parser.add_argument("--quiet-count", action="store_true")
     parser.add_argument("--properties", action="store_true")
     parser.add_argument("--owners", action="store_true")
     parser.add_argument("--renewals", action="store_true")
-    parser.add_argument("--owner-id")
+    lookup = parser.add_mutually_exclusive_group()
+    lookup.add_argument("--owner-id")
+    lookup.add_argument("--nif")
+    lookup.add_argument("--fiscal-issues", action="store_true")
     parser.add_argument("--as-of")
     parser.add_argument("--quotes", metavar="LISTING_ID")
     parser.add_argument("--quote-policy", choices=POLICIES, default="latest-valid")
     parser.add_argument("--checkin")
     parser.add_argument("--checkout")
     args = parser.parse_args()
+    if (args.page != 1 or args.size != 5) and args.search is None and not args.properties:
+        parser.error("--page and --size apply to --search or --properties")
+    if args.page < 1 or not 1 <= args.size <= 100:
+        parser.error("Use a positive page number and a size from 1 to 100")
+    offset = (args.page - 1) * args.size
+    if args.search is not None and offset + args.size > 10000:
+        parser.error("Narrow the search to stay within the first 10,000 hits")
+    if args.since is not None:
+        from rules import date_value
+        if not args.search or not args.since or date_value(args.since) != args.since:
+            parser.error("--since requires --search and a valid YYYY-MM-DD date")
     if (args.checkin is not None or args.checkout is not None) and args.quotes is None:
         parser.error("Stay-date filters require --quotes")
-    if args.owners or args.renewals or args.owner_id:
+    if args.owner_id is not None and not args.owner_id.strip():
+        parser.error("Owner ID must not be empty")
+    if args.owners or args.renewals or args.owner_id or args.nif is not None or args.fiscal_issues:
         from owners import read_owners
 
-        require_ready()
+        require_ready("mongo")
         with mongo() as client:
             try:
                 result = read_owners(
-                    client[DATABASE], args.as_of, args.renewals, args.owner_id
+                    client[DATABASE], args.as_of, args.renewals, args.owner_id,
+                    args.nif, args.fiscal_issues,
                 )
             except ValueError as error:
                 parser.error(str(error))
         print(json.dumps(result, default=str, ensure_ascii=True))
     elif args.as_of:
-        parser.error("--as-of requires --owners, --renewals or --owner-id")
+        parser.error("--as-of requires an owner query")
+    elif args.quiet_count:
+        require_ready("es")
+        query = {"bool": {"must": [{"match": {"comments": "quiet"}}],
+                          "filter": [{"term":{"status":"published"}}, {"range": {"date": {"gte": "2025-01-01"}}}]}}
+        print(es("POST", INDEX + "/_count", {"query": query})["count"])
     elif args.search is not None:
         if not args.search.strip():
             parser.error("Search text must not be empty")
-        print(json.dumps(search(args.search), ensure_ascii=True, default=str))
+        print(json.dumps(search(args.search, args.since, offset, args.size), ensure_ascii=True, default=str))
     elif args.quotes is not None:
-        require_ready()
+        require_ready("mongo")
         with mongo() as client:
             try:
                 result = read_quotes(
@@ -561,12 +580,12 @@ if __name__ == "__main__":
                 parser.error(str(error))
         print(json.dumps(result, default=str, ensure_ascii=True))
     elif args.properties:
-        require_ready()
+        require_ready("mongo")
         with mongo() as client:
-            result = eligible_properties(client[DATABASE], args.quote_policy)[:5]
+            result = eligible_properties(client[DATABASE], args.quote_policy, offset, args.size)
             for row in result:
                 row["host"] = client[DATABASE].people.find_one(
-                    {"person_id": row["property"]["host_person_id"]}
+                    {"person_id": row["property"]["host_person_id"]}, {"_id": 0, "person_id": 1, "name": 1}
                 )
         print(json.dumps(result, default=str, ensure_ascii=True))
     else:

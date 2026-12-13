@@ -11,7 +11,11 @@
       "observed_at",
       "observations",
       "quality_flags",
-      "resolution"
+      "resolution",
+      "identity_document",
+      "document_key",
+      "document_keys",
+      "previous_documents"
     ],
     "additionalProperties": false,
     "properties": {
@@ -41,13 +45,14 @@
         ]
       },
       "roles": {
-        "bsonType": "array",
-        "items": {
-          "enum": [
-            "host",
-            "reviewer"
+        "enum": [
+          [
+            "host"
+          ],
+          [
+            "guest"
           ]
-        }
+        ]
       },
       "observed_at": {
         "bsonType": [
@@ -70,6 +75,18 @@
       },
       "resolution": {
         "bsonType": "object"
+      },
+      "identity_document": {
+        "bsonType": "object"
+      },
+      "document_key": {
+        "bsonType": "string"
+      },
+      "document_keys": {
+        "bsonType": "array"
+      },
+      "previous_documents": {
+        "bsonType": "array"
       }
     }
   }

@@ -1,5 +1,7 @@
 # Manual querying: quick guide
 
+Use [platform commands](../PLATFORM.md) to change data, check live owner activity or compute stay prices. The raw owners fields describe the opening assessment. The document_keys array includes past credentials. Filter public review queries by status = published. The calendars collection stores each listing history.
+
 Edit an example, save it, then rerun its command in
 [manualQueryingExamples.md](manualQueryingExamples.md). Run commands from `z_Code`;
 MongoDB/ES must be running, plus Qwen for semantic search.
@@ -13,10 +15,10 @@ ES: `http://127.0.0.1:9200`. Qwen: `http://127.0.0.1:8791`.
 |---|---|
 | Mongo `accommodation` | `listing_id`, `name`, `capacity`, `amenities`, `ratings.rating`, `location.municipality`, `location.neighbourhood`, `host_person_id`, `owner_id` |
 | Mongo `people` (hosts) | `person_id`, `name`, `phone_country`, `phone_number`, `roles` |
-| Mongo `owners` | `owner_id`, `person_id`, `active`, `needs_renewal`, `identity_document.expires_on`, `reference_dates` |
+| Mongo `owners` | `owner_id`, `person_id`, `active`, `needs_renewal`, `identity_document.expires_on`, `reference_dates`, `fiscal.nif`, `fiscal.issue` |
 | Mongo `price_quotes` | `quote_id`, `listing_id`, `origin`, `observations.values.amount`, `observations.values.currency` |
 | ES `dmi-79189-v2-reviews` | `review_id`, `listing_id`, `person_id`, `comments`, `date`, `review_score` |
-| ES `dmi-79189-v2-people` | `person_id`, `name`, `phone`, `roles`, `owner_id`, `identity_document` for owners |
+| ES `dmi-79189-v2-people` | `person_id`, `name`, `phone`, `roles` (reviewers only) |
 
 IDs are **strings**. Use exact values such as `"Lisboa"` and `"Wifi"`; ratings use
 0–5. Dotted paths address nested fields. `date` is a review's publication date;

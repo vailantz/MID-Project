@@ -1,0 +1,21 @@
+\section{Quality and Operational Requirements}\label{app:req}
+\subsection{Data Quality Requirements}
+The following requirements define the assessment criteria. Section~\ref{sec:povoamento_qualidade} presents the anomalies, applied rules and observed results.
+\begin{enumerate}
+\item \textbf{DQR-01 --- Validity:} check types, formats and domains for coordinates, ratings, contacts, dates and monetary values.
+\item \textbf{DQR-02 --- Completeness:} represent unknown values explicitly and measure their occurrence. Treat latitude and longitude as a pair.
+\item \textbf{DQR-03 --- Identity and uniqueness:} maintain one key per logical entity and a unique document identifier per owner. Shared names and contacts require additional evidence for entity matching.
+\item \textbf{DQR-04 --- Consistency:} check references, chronology and reservation/visit states, together with agreement between activity, document validity and reference dates.
+\item \textbf{DQR-05 --- Semantics:} preserve the scale and context of each rating and price observation.
+\item \textbf{DQR-06 --- Provenance:} identify origin, declared licence, acquisition date, generated fields, seeds and the files used in each execution.
+\end{enumerate}
+
+\subsection{Non-functional Requirements}
+\begin{itemize}
+\item \textbf{NFR-01 --- Reproducibility:} prepare, load and verify sources using the requirements and workflow outlined in Appendix~\ref{ap:execucao}.
+\item \textbf{NFR-02 --- Autonomy.} After loading, execute each local example with the other database connections unavailable. A failed connection to an unrelated service must not prevent a local result.
+\item \textbf{NFR-03 --- Robustness:} apply explicit contracts for unknown, invalid and conflicting values, with traceable decisions.
+\item \textbf{NFR-04 --- Conventions:} use WGS84 coordinates, ISO 8601 calendar dates and timestamps with explicit time zones. B1 events are presented in Europe/Lisbon; synthetic observation timestamps in A1/A2 are stored in UTC.
+\item \textbf{NFR-05 --- Query cost.} Inspect the native plans for a fiscal lookup and a radius search. Both must have an applicable index. Limit interactive search results to the requested page.
+\item \textbf{NFR-06 --- Maintainability.} Run the source checks after a schema change. Every example must still reference existing fields and return the documented result shape.
+\end{itemize}

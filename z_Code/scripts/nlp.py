@@ -26,7 +26,7 @@ def mapping():
 
 
 def check_model():
-    metadata = require_ready()
+    metadata = require_ready("es")
     if not metadata.get("ingestion_complete"):
         raise RuntimeError("Ingestion has not completed. Reload before running NLP.")
     if metadata.get("embedding_contract") != CONTRACT:
@@ -142,9 +142,10 @@ def search(text, k):
         INDEX + "/_search",
         {
             "size": k,
-            "_source": {"excludes": ["embedding"]},
+            "_source": ["review_id", "listing_id", "person_id", "date", "comments", "review_score", "components", "status"],
             "knn": {
                 "field": "embedding",
+                "filter": {"term": {"status": "published"}},
                 "query_vector": vector,
                 "k": k,
                 "num_candidates": max(100, k * 10),

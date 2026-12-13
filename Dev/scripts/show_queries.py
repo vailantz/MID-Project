@@ -53,7 +53,7 @@ def show_sql():
 
 def show_xquery(which=None):
     out_dir = ROOT / 'results/basex_p1'
-    if not (out_dir / 'validation.json').exists():
+    if not all((out_dir / name).exists() for name in ('validation.json', '07_parish_directory.xml')):
         import subprocess
         subprocess.run([sys.executable, '-X', 'utf8', str(ROOT / 'scripts/check_basex_p1.py')], check=True)
 
@@ -61,7 +61,7 @@ def show_xquery(which=None):
     if which:
         files = [f for f in files if which.lower() in f.name.lower()]
         if not files:
-            print(f"Nenhum resultado XQuery correspondente a '{which}'. Opcoes: 01_museums, 02_counts, 03_cultural_interface, 04_quality, 05_contactable_places, 06_p1_quality")
+            print(f"Nenhum resultado XQuery correspondente a '{which}'. Opcoes: 01_museums, 02_counts, 03_cultural_interface, 04_quality, 05_contactable_places, 06_p1_quality, 07_parish_directory")
             return
 
     parser = etree.XMLParser(remove_blank_text=True)

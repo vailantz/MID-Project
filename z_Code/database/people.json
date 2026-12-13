@@ -53,28 +53,32 @@
         "type": "object",
         "enabled": false
       },
-      "owner_id": {
+      "document_key": {
         "type": "keyword"
       },
-      "identity_document": {
+      "document_keys": {
+        "type": "keyword"
+      },
+      "previous_documents": {
         "type": "object",
-        "dynamic": "strict",
+        "enabled": false
+      },
+      "identity_document": {
         "properties": {
           "issuing_country": {
             "type": "keyword"
           },
-          "type": {
+          "number": {
             "type": "keyword"
           },
-          "number": {
+          "type": {
             "type": "keyword"
           },
           "nationality": {
             "type": "keyword"
           },
           "expires_on": {
-            "type": "date",
-            "format": "strict_date"
+            "type": "date"
           },
           "is_synthetic": {
             "type": "boolean"

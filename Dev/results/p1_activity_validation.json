@@ -1,7 +1,6 @@
 {
   "status": "passed",
-  "executed_at": "2026-11-16T23:07:00+00:00",
-  "cluster": "C:\\Users\\tiago\\.t3\\userdata\\antigravity-tmp\\ac0a3dfd6ddd\\run-T1r8Fz\\dmi_pg_p1_o_un8amj\\data",
+  "executed_at": "2026-12-12T16:13:36+00:00",
   "port": 55441,
   "database": "tiago_p1",
   "source_sha256": "3bc43aca520c9db3cc780f85441cc60645235fbfe2b6eeb0dab9e9f09d511dd2",
@@ -35,6 +34,7 @@
     "activity_shared_phone_not_merged",
     "activity_repeated_reservations",
     "activity_simple_query_complete",
+    "september_booking_register",
     "activity_monthly_query_including_zeros",
     "activity_monthly_expected_totals",
     "activity_complex_query",
@@ -49,7 +49,7 @@
   "scope": "Complete real catalogue and explicitly fictional activity.",
   "scenario_as_of": "2026-10-21T23:59:59+01:00",
   "activity_sql_sha256": "fdb071d12b86020505b2a5f1513e31ffc994aa8de48c7259e33767ac5d9485ff",
-  "fixture_sha256": "4e24e4e7db2f587607a09055a8f19285033f15395ab810be1771576d7839f57e",
+  "fixture_sha256": "3cd1b78873196a92c2d6398f6c110bacfadbaf542233d3fc62175dd23c1b8789",
   "xml_sha256": "0185748cede2d0383577ea74e062ac0ee268e15f6ac8b20d203c57718c492f0a",
   "counts": {
     "establishment": 5261,
@@ -58,8 +58,8 @@
     "reservation": 19,
     "visit": 28
   },
-  "checks_passed": 38,
-  "postgresql_version": "PostgreSQL 16.1, compiled by Visual C++ build 1937, 64-bit",
+  "checks_passed": 39,
+  "postgresql_version": "PostgreSQL 16.11, compiled by Visual C++ build 1944, 64-bit",
   "server_running_after_command": false,
-  "finished_at": "2026-11-16T23:07:14+00:00"
+  "finished_at": "2026-12-12T16:14:04+00:00"
 }

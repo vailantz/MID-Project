@@ -3,7 +3,7 @@
 import argparse
 import json
 
-from support import DATABASE, es, mongo, require_ready
+from support import DATABASE, INDEX, PEOPLE_INDEX, es, mongo, require_ready
 from owners import document_status
 from quotes import select_quote
 
@@ -23,7 +23,7 @@ EXAMPLES = {
     },
     2: {
         "kind": "elasticsearch",
-        "index": "dmi-79189-v2-people",
+        "index": PEOPLE_INDEX,
         "path": "_search",
         "body": {
             "size": 1,
@@ -33,14 +33,14 @@ EXAMPLES = {
             ],
             "query": {
                 "term": {
-                    "person_id": "P011f108de937e2339ca251c3"
+                    "person_id": "P0108090480cf1af6fe603171"
                 }
             }
         }
     },
     3: {
         "kind": "elasticsearch",
-        "index": "dmi-79189-v2-people",
+        "index": PEOPLE_INDEX,
         "path": "_search",
         "body": {
             "size": 1,
@@ -83,7 +83,7 @@ EXAMPLES = {
     },
     6: {
         "kind": "elasticsearch",
-        "index": "dmi-79189-v2-people",
+        "index": PEOPLE_INDEX,
         "path": "_count",
         "body": {
             "query": {
@@ -145,7 +145,7 @@ EXAMPLES = {
     },
     12: {
         "kind": "elasticsearch",
-        "index": "dmi-79189-v2-reviews",
+        "index": INDEX,
         "path": "_search",
         "body": {
             "size": 1,
@@ -164,7 +164,7 @@ EXAMPLES = {
     },
     13: {
         "kind": "elasticsearch",
-        "index": "dmi-79189-v2-reviews",
+        "index": INDEX,
         "path": "_search",
         "body": {
             "size": 1,
@@ -182,7 +182,7 @@ EXAMPLES = {
     },
     14: {
         "kind": "elasticsearch",
-        "index": "dmi-79189-v2-reviews",
+        "index": INDEX,
         "path": "_search",
         "body": {
             "size": 1,
@@ -200,7 +200,7 @@ EXAMPLES = {
     },
     15: {
         "kind": "elasticsearch",
-        "index": "dmi-79189-v2-reviews",
+        "index": INDEX,
         "path": "_search",
         "body": {
             "size": 1,
@@ -218,7 +218,7 @@ EXAMPLES = {
     },
     16: {
         "kind": "elasticsearch",
-        "index": "dmi-79189-v2-reviews",
+        "index": INDEX,
         "path": "_search",
         "body": {
             "size": 1,
@@ -283,5 +283,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--query", type=int, choices=EXAMPLES, required=True)
     args = parser.parse_args()
-    require_ready()
+    require_ready("es" if EXAMPLES[args.query]["kind"] == "elasticsearch" else "mongo")
     print(json.dumps(run(args.query), indent=2, default=str))

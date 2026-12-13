@@ -1,4 +1,4 @@
-"""Check owner identities, source agreement and native document/state constraints."""
+"""Check owner identities, local profile references and native document/state constraints."""
 
 from collections import Counter, defaultdict
 from copy import deepcopy
@@ -6,7 +6,6 @@ from datetime import timedelta
 from pymongo.errors import WriteError
 from owners import (
     AS_OF,
-    SINCE,
     calendar,
     document_status,
     read_owners,
@@ -14,57 +13,22 @@ from owners import (
 )
 from support import (
     DATABASE,
-    INDEX,
-    PEOPLE_INDEX,
     ROOT,
-    es,
     mongo,
     read_json,
     report_run,
 )
 
 
-def listing_activity():
-    result = {}
-    after = None
-    while True:
-        composite = {
-            "size": 1000,
-            "sources": [{"listing": {"terms": {"field": "listing_id"}}}],
-        }
-        if after:
-            composite["after"] = after
-        query = {
-            "size": 0,
-            "aggs": {
-                "listings": {
-                    "composite": composite,
-                    "aggs": {
-                        "recent": {
-                            "filter": {"range": {"date": {"gte": SINCE, "lte": AS_OF}}}
-                        },
-                        "latest": {"max": {"field": "date"}},
-                    },
-                }
-            },
-        }
-        page = es("POST", INDEX + "/_search", query)["aggregations"]["listings"]
-        for row in page["buckets"]:
-            result[row["key"]["listing"]] = (
-                row["recent"]["doc_count"],
-                row["latest"].get("value_as_string"),
-            )
-        if not page["buckets"] or not page.get("after_key"):
-            return result
-        after = page["after_key"]
-
-
 def run():
-    per_listing = listing_activity()
     with mongo() as client:
         db = client[DATABASE]
+        per_listing = {
+            c["_id"]: (1, "2026-01-01") for c in db.calendars.find()
+            if c["events"][0]["status"] == "active"
+        }
         owners = list(db.owners.find().sort("owner_id", 1))
-        people = {p["person_id"]: p for p in db.people.find()}
+        people = {p["person_id"]: p for p in db.people.find({"roles":"host"})}
         properties = list(
             db.accommodation.find(
                 {}, {"listing_id": 1, "host_person_id": 1, "owner_id": 1}
@@ -89,30 +53,17 @@ def run():
             count = sum(per_listing.get(p["listing_id"], (0, None))[0] for p in props)
             dates = [per_listing.get(p["listing_id"], (0, None))[1] for p in props]
             dates = [d[:10] for d in dates if d]
-            latest = owner["activity"]["latest_publication_date"]
+            latest = owner["activity"]["last_published_on"]
             assert (latest.date().isoformat() if latest else None) == max(
                 dates, default=None
             )
-            assert owner["activity"]["recent_review_count"] == count
+            assert owner["activity"]["published_count"] == count
             assert owner["active"] == (count > 0)
             assert (
                 document_status(owner, AS_OF)["needs_renewal"] == owner["needs_renewal"]
             )
-        for start in range(0, len(owners), 500):
-            batch = owners[start : start + 500]
-            docs = es(
-                "POST",
-                PEOPLE_INDEX + "/_mget",
-                {"ids": [o["person_id"] for o in batch]},
-            )["docs"]
-            for owner, person in zip(batch, docs):
-                assert (
-                    person.get("found")
-                    and person["_source"]["owner_id"] == owner["owner_id"]
-                )
-                expected = deepcopy(owner["identity_document"])
-                expected["expires_on"] = expected["expires_on"].date().isoformat()
-                assert person["_source"]["identity_document"] == expected
+        assert all(p["roles"] == ["host"] and all(o["raw"]["role"] == "host"
+                   for o in p["observations"]) for p in people.values())
         states = Counter(
             ("active" if o["active"] else "inactive")
             + ("_expired" if o["needs_renewal"] else "_current")
@@ -129,10 +80,25 @@ def run():
             }
             assert states == {
                 "active_expired": 30,
-                "active_current": 7790,
-                "inactive_expired": 357,
-                "inactive_current": 1307,
+                "active_current": 8219,
+                "inactive_expired": 265,
+                "inactive_current": 970,
             }
+        # Independent check over the accepted population, including remainders 0 and 1.
+        for record in owners:
+            number = record["fiscal"]["nif"]
+            if number:
+                weighted = sum(int(d) * w for d, w in zip(number[:8], range(9, 1, -1)))
+                assert (weighted + int(number[-1])) % 11 == 0 or (
+                    weighted % 11 == 1 and number[-1] == "0"
+                )
+        accepted = next(o for o in owners if o["fiscal"]["nif"])
+        matches = read_owners(db, AS_OF, nif=accepted["fiscal"]["nif"])
+        assert [r["owner"]["owner_id"] for r in matches] == [accepted["owner_id"]]
+        issues = read_owners(db, AS_OF, fiscal_issues=True)
+        assert all(r["owner"]["fiscal"]["nif"] is None for r in issues)
+        if full:
+            assert len(issues) == 235
         renewal = read_owners(db, AS_OF, True)
         assert len(renewal) == states["active_expired"]
         assert all(r["accommodations"] and r["person"] for r in renewal)
@@ -155,6 +121,7 @@ def run():
             for field in ("owner_id", "person_id", "document_key"):
                 db[name].create_index(field, unique=True)
             for change in [
+                lambda d: d["fiscal"].update(nif="12345"),
                 lambda d: d.update(active=not d["active"]),
                 lambda d: d.update(needs_renewal=not d["needs_renewal"]),
                 lambda d: d.update(
@@ -162,12 +129,12 @@ def run():
                 ),
                 lambda d: d["identity_document"].update(number="000000000ZZ5"),
                 lambda d: d["identity_document"].update(issuing_country="GB"),
-                lambda d: d["activity"].update(recent_review_count=-1),
+                lambda d: d["activity"].update(published_count=-1),
                 lambda d: (
                     d.update(active=False),
                     d["activity"].update(
-                        recent_review_count=0,
-                        latest_publication_date=d["activity"]["assessment_date"],
+                        published_count=0,
+                        last_published_on=d["activity"]["assessment_date"],
                     ),
                 ),
                 lambda d: d.pop("identity_document"),
@@ -190,8 +157,8 @@ def run():
         "nationalities": dict(nations),
         "states": dict(states),
         "owner_person_references": True,
-        "owner_activity_from_A1": True,
-        "document_projection_agreement": True,
+        "owner_opening_activity_from_A2": True,
+        "independent_profiles": True,
         "native_owner_constraints": True,
         "expiry_boundary": True,
         "renewal_query_count": len(renewal),

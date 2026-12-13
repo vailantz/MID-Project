@@ -1,0 +1,14 @@
+{
+  "counts": {
+    "reviews": 1950076,
+    "vectors": 1935112,
+    "empty": 14964
+  },
+  "source_sha256": {
+    "79189_1.csv": "f657a3b513b4862e4e31dc4331d09878547ab01f3cb055e42ca6220385d363bf",
+    "79189_2.json": "3299402d439c35b9612bca3277cb8b237a4463f2153062572c5816b7eeebd559"
+  },
+  "verified_parts": 32,
+  "queries": 32,
+  "sampling": "First vector of each part, self-query score > 0.99"
+}

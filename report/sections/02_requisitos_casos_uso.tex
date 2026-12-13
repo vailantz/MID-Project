@@ -3,55 +3,102 @@
 \subsection{Glossary and Domain Rules}
 \begin{description}
 \item[Accommodation listing.] An advertisement with capacity, property type, amenities, location and aggregate ratings in A2.
-\item[Review.] A guest comment associated with a listing and an account, with a publication date. This date identifies publication of the comment.
-\item[Person.] The source account profile in A1/A2, identified consistently in its author and host roles. In B1, the person is the group representative in the reservation and visit scenario. Each domain retains its own identifier namespace.
+\item[Stay.] A period of occupancy. A published review records an account statement. The publication date gives no evidence of arrival or departure.
+\item[Review.] A guest comment associated with a listing and an account, with a publication date.
+\item[Person.] A1 reviewers and A2 hosts and guests have a local account ID and a synthetic Citizen Card or passport. Issuer, type and number form an alternate key. B1 identifies group representatives separately.
 \item[Owner.] The host role in A2, modelled as an entity linked to Person. The exercise associates the account responsible for each listing with an owner, a simulated identification document, activity status and a document-validity assessment.
-\item[Price quote.] A family of monetary observations from one origin for an accommodation listing. Each observation combines amount, currency, stay dates when known, billing basis, fee inclusion and observation time.
+\item[Price.] A stay quote covers all nights from arrival up to checkout, discounts and cleaning. A booking fixes that amount. Imported reference prices remain available for audit.
 \item[Observation.] Values received for an entity, accompanied by an observation identity, provenance and a timestamp when available. The history preserves versions and repetitions.
-\item[Restaurant.] A georeferenced establishment in B1, with cuisine labels and an aggregate rating from the source.
+\item[Restaurant.] A dining establishment in B1, with cuisine labels and an aggregate rating from the source.
 \item[Cultural place.] A B2 record classified as a museum or monument, with location and institutional contacts.
-\item[Reservation and visit.] A reservation is an advance restaurant booking. A visit records the group representative's attendance and party size, with an exclusive destination: a restaurant or a cultural place.
-\item[Owner activity.] At least one logical review published since 1 January 2025 on any listing belonging to that owner. The scenario assessment uses 13 November 2026 as its reference date.
+\item[Reservation.] A2 confirms a guest's right to occupy one listing for specific nights. B1 books a table. A B1 visit records group attendance at one restaurant or cultural site.
+\item[Owner activity.] On the assessment day an owner has an active listing or a confirmed or completed stay with checkout on or after 1 January of that year. The opening assessment uses 13 November 2026.
 \item[Proximity.] Approximate geodesic distance between WGS84 coordinates. Listing coordinates include the anonymisation applied by the source; the radius characterises geographical neighbourhood.
 \end{description}
 
-\subsection{Actors, Use Cases and Functional Requirements}
-Visitors seek accommodation, dining and cultural options. Analysts study the available amenities and recorded activity patterns. Data managers monitor quality and owner identification. Table~\ref{tab:atores_casos_uso} summarises these goals; the precise conditions of each query are specified in Section~\ref{sec:consultas}.
+\subsection{Shared Information Needs}
+Visitors seek accommodation, dining and cultural options. Analysts study the available amenities and recorded activity patterns. Data managers monitor quality and owner identification. Table~\ref{tab:atores_casos_uso} summarises these goals; Appendix~\ref{app:queries} specifies the global conditions.
 
-\begin{table}[!htbp]
+\begin{table}[H]
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.1}
-\caption{Use cases, functional requirements and traceability.}\label{tab:atores_casos_uso}
+\caption{Shared goals and validation scenarios.}\label{tab:atores_casos_uso}
 \begin{tabularx}{\textwidth}{p{2cm}lX p{2cm}}
 \toprule
-\textbf{Actor} & \textbf{UC / FR} & \textbf{Goal} & \textbf{Validation} \\
+\textbf{Actor} & \textbf{Goal ID} & \textbf{Goal} & \textbf{Validation} \\
 \midrule
-Visitor & 01 / 01 & Discover restaurants and cultural places near a listing. & Q01--Q04 \\
-Visitor & 02 / 02 & Compare affordable listings by nearby dining options. & Q05 \\
-Analyst & 03 / 03 & Summarise local amenities by area and monthly restaurant activity. & Q06, Q07 \\
-Analyst & 04 / 04 & Relate restaurant and cultural visits to accommodation options. & Q08, Q12 \\
-Analyst & 05 / 05 & Study associations between review mentions and local amenities. & Q09 \\
-Visitor & 06 / 06 & Select combinations of accommodation, culture and dining with textual evidence. & Q10, Q11 \\
-Manager & 07 / 07 & Audit anomalies, histories, references and document validity for active owners. & Section~\ref{sec:povoamento_qualidade} \\
+Visitor & G01 & Discover restaurants and cultural places near a listing. & Q01--Q04 \\
+Visitor & G02 & Compare affordable listings by nearby dining options. & Q05 \\
+Analyst & G03 & Summarise local amenities by area and monthly restaurant activity. & Q06, Q07 \\
+Analyst & G04 & Relate restaurant and cultural visits to accommodation options. & Q08, Q12 \\
+Analyst & G05 & Study associations between review mentions and local amenities. & Q09 \\
+Visitor & G06 & Select combinations of accommodation, culture and dining with textual evidence. & Q10, Q11 \\
+Manager & G07 & Audit anomalies, histories, references and document validity for active owners. & Section~\ref{sec:povoamento_qualidade} \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\subsection{Data Quality Requirements}
-The following requirements define the assessment criteria. Section~\ref{sec:povoamento_qualidade} presents the anomalies, applied rules and observed results.
-\begin{enumerate}
-\item \textbf{DQR-01 --- Validity:} check types, formats and domains for coordinates, ratings, contacts, dates and monetary values.
-\item \textbf{DQR-02 --- Completeness:} represent unknown values explicitly and measure their occurrence. Treat latitude and longitude as a pair.
-\item \textbf{DQR-03 --- Identity and uniqueness:} maintain one key per logical entity and a unique document identifier per owner. Shared names and contacts require additional evidence for entity matching.
-\item \textbf{DQR-04 --- Consistency:} check references, chronology and reservation/visit states, together with agreement between activity, document validity and reference dates.
-\item \textbf{DQR-05 --- Semantics:} preserve the scale and context of each rating and price observation.
-\item \textbf{DQR-06 --- Provenance:} identify origin, declared licence, acquisition date, generated fields, seeds and the files used in each execution.
-\end{enumerate}
 
-\subsection{Non-functional Requirements}
-\begin{itemize}
-\item \textbf{NFR-01 --- Reproducibility:} prepare, load and verify sources using the requirements and workflow outlined in Appendix~\ref{ap:execucao}.
-\item \textbf{NFR-02 --- Autonomy:} retain the four engines and their local schemas; adapters will provide access interfaces for P2.
-\item \textbf{NFR-03 --- Robustness:} apply explicit contracts for unknown, invalid and conflicting values, with traceable decisions.
-\item \textbf{NFR-04 --- Conventions:} use WGS84 coordinates, ISO 8601 calendar dates and timestamps with explicit time zones. B1 events are presented in Europe/Lisbon; synthetic observation timestamps in A1/A2 are stored in UTC.
-\end{itemize}
+\subsection{Acceptance Criteria}
+The four sources support 27 local operations. A guest compares prices and books in A2, then submits feedback in A1. A restaurant manager distinguishes reservations in B1 from actual attendance. A visit contributes its party size to attendance. B2 supplies contacts and directions.
+
+Appendix~\ref{app:req} defines six quality requirements governing validity, missing data, uniqueness, consistency, price and rating semantics, and provenance. We require repeatable loads, autonomous local reads, traceable decisions, shared units and dates, bounded search pages and executable regression checks. Appendix~\ref{app:checks} gives the acceptance evidence and identifies the limits of each check.
+
+\paragraph{An example of acceptance.}
+An owner publishes a flat and accepts a booking. Suspending the listing closes it to new reservations while preserving the original commitment. A manager can still identify an active owner whose document expired yesterday. The renewal list must exclude anyone whose document expires today.
+
+In B1 a booking for four can produce one visit and four attendances. A cancelled booking remains in the register with zero visits. Appendix~\ref{app:queries} sets out the corresponding global selection rules.
+
+\subsection{Local Use Cases and Functional Requirements}
+Each row links a user goal to a testable operation. For example, A1-01 identifies the visitor's use case UC-A1-01 and the corresponding requirement FR-A1-01. The local queries in Section~\ref{sec:consultas} illustrate one use case per source.
+\subsubsection{A1 --- Guest Reviews}
+A visitor assesses what guests reported about a listing. An analyst studies recurring themes and a moderator checks disputed evidence.
+\par\smallskip\noindent\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X@{}}
+\toprule ID & Actor & Use case & Required operation \\\midrule
+A1-01 & Visitor & Check a concern & Count reviews matching a keyword since a given date and show excerpts with listing IDs. \\
+A1-02 & Visitor & Explore similar experiences & Rank reviews by similarity to a description using the available vectors. \\
+A1-03 & Analyst & Assess feedback & Count published reviews by month and average each rating component. \\
+A1-04 & Moderator & Inspect an account & Retrieve reviews by reviewer ID, including those with an unknown name. \\
+A1-05 & Moderator & Audit an edit & Inspect conflicts, original observations and edit history. \\
+A1-06 & Reviewer & Submit or edit & Link a rating and text to a reservation reference and send for moderation. \\
+A1-07 & Moderator & Decide publication & Publish, hide or reject a review and inspect suspicious submissions. \\
+\bottomrule\end{tabularx}\par
+\subsubsection{A2 --- Accommodation and Owners}
+A visitor compares properties. A manager checks who is responsible for a listing and which records need attention.
+\par\smallskip\noindent\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X@{}}
+\toprule ID & Actor & Use case & Required operation \\\midrule
+A2-01 & Visitor & Shortlist properties & Check dates, capacity, amenities and total stay prices in EUR. \\
+A2-02 & Visitor & Search nearby & Return properties within a radius of a supplied point using valid positions. \\
+A2-03 & Visitor & Compare prices & Calculate a stay total and inspect historical prices and availability. \\
+A2-04 & Manager & Inspect a portfolio & Retrieve the owner, host profile and listings for a given owner ID. \\
+A2-05 & Manager & Arrange renewals & List active owners whose identification has expired by a specified date. \\
+A2-06 & Manager & Check records & Look up a tax number, inspect issues and renew identification. \\
+A2-07 & Host & Set terms & Set rates and stay lengths, block dates and change listing status. \\
+A2-08 & Guest & Reserve & Request, confirm or cancel a stay with a fixed price. \\
+A2-09 & Manager & Settle a stay & Record charges, refunds and checkout. \\
+A2-10 & Owner & Assess returns & Measure occupancy and net revenue over an interval. \\
+\bottomrule\end{tabularx}\par
+\medskip
+An owner has a billing contact, a tax record and a payout reference. When a person renews a document, the account keeps both the earlier credential and its replacement date. To prepare the renewal list for a given day, the manager checks the document then in force against the owner's listing and reservation history in MongoDB.
+
+\newpage
+\subsubsection{B1 --- Restaurants and Local Activity}
+A diner selects a restaurant. A restaurant manager compares bookings with actual group attendance in the simulated activity records.
+\par\smallskip\noindent\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X@{}}
+\toprule ID & Actor & Use case & Required operation \\\midrule
+B1-01 & Diner & Choose a restaurant & Filter establishments by label and minimum average rating. \\
+B1-02 & Manager & Review bookings & List bookings by scheduled date, establishment and status. \\
+B1-03 & Manager & Check attendance & Identify fulfilled reservations without matching visits and inconsistent party sizes. \\
+B1-04 & Analyst & Estimate demand & Count visits and sum party sizes per restaurant in a Lisbon calendar month, retaining zero counts. \\
+B1-05 & Analyst & Identify repeat traffic & Count distinct group representatives separately from total attendance. \\
+\bottomrule\end{tabularx}\par
+\subsubsection{B2 --- Cultural Catalogue}
+Visitors need directions and public contacts. Catalogue staff check the completeness and origin of each entry.
+\par\smallskip\noindent\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X@{}}
+\toprule ID & Actor & Use case & Required operation \\\midrule
+B2-01 & Visitor & Browse museums & Return museum identifiers and names in alphabetical order. \\
+B2-02 & Visitor & Plan a visit & Select sites by parish and category and return their addresses. \\
+B2-03 & Visitor & Contact a venue & Retrieve the available telephone, website and email for a selected place. \\
+B2-04 & Curator & Trace a record & Follow the source reference to the municipal catalogue and inspect original attributes. \\
+B2-05 & Curator & Audit the catalogue & Report entries whose category, identifier prefix and source disagree. \\
+\bottomrule\end{tabularx}\par

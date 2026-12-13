@@ -1,0 +1,172 @@
+\section{Logical Structures and Physical Constraints}\label{app:models}
+Arrows denote references. Each profile or review embeds its own observations. Square brackets following a field denote a list. The document examples show the fields used for identification, selection and reconciliation.
+\subsection{A1 --- Guest Reviews}
+
+\begin{lstlisting}
+Reviewer (person_id, name, phone, roles[], observations[],
+          resolution, document_key, identity_document, previous_documents[])
+Review   (review_id, person_id -> Reviewer, listing_id,
+          reservation_id, date, comments, review_score, components,
+          status, changes[], observations[], resolution)
+Observation (record_id, observed_at, raw, flags[], occurrences)
+resolution {field: decision}
+\end{lstlisting}
+\begin{description}
+\item[Reviewer profile.] One document per author account groups its display name, international telephone number and reviewer role. A missing name remains unknown. Contact evidence comes from reviews. Each profile also receives a generated credential.
+\item[Review.] Imported keys combine listing and review number. The booking reference is the review key prefixed with \texttt{B-}. New submissions use a deterministic hash of the supplied booking reference and an atomic create. The writer also checks for existing imported references.
+\item[History.] Imported observations preserve raw versions and resolution decisions. Each application edit or moderation decision appends a timestamp and preceding content to the change log. An edit invalidates the previous embedding and returns the review to pending status.
+\end{description}
+\subsubsection{Physical model}
+The indices \texttt{dmi-79189-v2-reviews} and \texttt{dmi-79189-v2-people} use strict mappings. Review and person keys serve as document IDs. Identifiers, phone numbers and flags support exact matches. The name field supports full-text and exact lookup. Histories and resolution decisions remain in the stored document with indexing disabled.
+
+The review analyser strips HTML, tokenises the text and converts tokens to lowercase. BM25 ranks lexical matches. Qwen3-Embedding-4B encodes non-empty comments as 1\,024-dimensional vectors. Elasticsearch uses an \texttt{int8\_hnsw} index and cosine similarity for approximate nearest-neighbour retrieval.
+
+
+\clearpage
+\subsection{A2 --- Accommodation and Owners}\label{app:lodging}
+
+
+\begin{lstlisting}
+Person (person_id, name, phone_country, phone_number, roles[],
+        document_key, identity_document, previous_documents[], observations[])
+Owner  (owner_id, person_id -> Person, identity_document,
+        fiscal {country, raw, nif, issue, is_synthetic},
+        billing, activity, reference_dates, active,
+        documentation_up_to_date, needs_renewal)
+Accommodation (listing_id, owner_id -> Owner,
+               host_person_id -> Person, amenities[],
+               location {municipality, neighbourhood, point,
+                         latitude, longitude},
+               ratings {rating, accuracy, cleanliness, checkin,
+                        communication, location, value},
+               observations[], resolution)
+Calendar (listing_id -> Accommodation, version, events[])
+Reservation (reservation_id, guest_id -> Person, start, end,
+             guests, price, status)
+Payment (payment_id, reservation_id -> Reservation,
+         kind, cents, status, at)
+Price quote (quote_id, listing_id -> Accommodation,
+             origin, observations[])
+Quote observation (observation_id, raw, quality_flags,
+    values {amount, currency, price_basis, fees_included,
+            checkin, checkout, observed_at})
+\end{lstlisting}
+A2 builds host profiles from listing observations and registers guests separately. A1 and A2 assign credentials during fixture preparation. The 875 common host accounts receive the same initial credential. The first three guest accounts reuse reviewer identifiers. Renewal then operates within each store.
+\paragraph{Ownership and status.}
+The stored opening balance counts published listings and records their latest publication day. The owner document preserves the original credential, a simulated billing email, currency and payout reference. Person holds the current credential and earlier documents with replacement timestamps.
+
+Owner queries replay status and reservation events through the requested day. Activity follows Section~\ref{sec:requisitos}. A renewal query checks the credential then in force. It remains valid through its expiry date.
+
+The scenario generates Portuguese and British nationalities independently of the telephone contact's country. Synthetic Portuguese Citizen Card identifiers follow the official structure and check-digit rules\cite{cc_formato}, while British passport identifiers contain nine digits\cite{passport_formato}. Identifiers are stored as text, remain unique across owners and are explicitly distinguished from real personal data.
+
+Document dates use the calendar domain 1900--2199, suitable for representing future expiry dates in the scenario. Document identifiers are critical information: preparation produces valid, unique numbers, and pre-validation rejects missing or invalid documents, documents shared by different accounts, and inconsistent documents for the same owner.
+
+MongoDB enforces uniqueness across current and former keys using a unique multikey index. Elasticsearch indexes these keys as keywords. The local writer checks existing assignments under a file lock and uses optimistic concurrency on the profile. Independent writers on different machines would require a shared key registry.
+
+\paragraph{Price selection.}
+A price observation combines amount, currency, check-in and check-out dates, billing basis and fee inclusion. A usable monetary observation has a finite, non-negative amount, currency in EUR/GBP/USD, and basis \texttt{unspecified}, \texttt{per\_\allowbreak{}night} or \texttt{per\_\allowbreak{}stay}. Dates and fee inclusion may remain unknown. Selection preserves the entire tuple of the chosen observation.
+
+For historical evidence, agreement suffices even without dates. When terms conflict, latest-valid requires timestamps for all usable candidates and agreement among the latest. Agreement-only leaves a dispute unresolved. Each decision concerns the entire tuple.
+
+The original extract leaves the billing basis and fee inclusion unknown. A separate generated series uses nightly prices. These observations support the historical comparison in \texttt{ingest.py}. A reservation always uses the calendar.
+
+\subsubsection{Physical model}
+The accommodation database has five domain collections.
+\begin{description}
+\item[\texttt{accommodation}.] Key \texttt{listing\_\allowbreak{}id}; references \texttt{owner\_\allowbreak{}id} and \texttt{host\_\allowbreak{}person\_\allowbreak{}id}; name, type, capacity, amenities, location, ratings, review summary and history. GeoJSON positions use longitude--latitude order.
+\item[\texttt{people}.] Host and guest profiles contain separate country and local phone fields, document history and a unique account key.
+\item[\texttt{owners}.] Unique owner ID, person ID and opening document key. References include fiscal, billing and opening activity information.
+\item[\texttt{calendars}.] One document per listing. The event array contains the terms, blocks, reservations and payment records. Reservation status and balance are reconstructed by replay. A write filters by listing and version, appends the event and increments the version atomically. This keeps competing updates together. A long-running service would have to partition histories before reaching the document size limit.
+\item[\texttt{price\_\allowbreak{}quotes}.] Key \texttt{quote\_\allowbreak{}id}, reference \texttt{listing\_\allowbreak{}id}, source and observation list. Each observation preserves its original, normalised values and quality indicators. Normalised amounts use Decimal128.
+\end{description}
+Strict validators check types and permitted fields. Canonical coordinates are both known or both null; valid locations have a \texttt{2dsphere} index. Observation dates use BSON dates. Calendar events use UTC strings and credentials on profiles use ISO dates. Unique indexes protect keys, while load validation checks cross-document references. Owner validation expressions check CC check digits, consistency between country, type and number, and agreement of derived states with stored counts and dates.
+The operational \texttt{state} collection records load completion and input hashes. A partial unique index on \texttt{fiscal.nif} covers accepted strings only. The loader checks the digit and detects duplicate claims before insertion. MongoDB checks that an accepted value equals the supplied number and that an issue leaves the searchable value null. The fiscal country identifies the issuing jurisdiction independently of nationality.
+
+\clearpage
+\subsubsection{Business rules and reproducible fixtures}
+The simulated calendar opens on 1 January 2026. A listing ID ending in zero starts archived and one ending in one starts suspended. Other listings start active. The initial EUR nightly rate is 60 plus the identifier modulo 70. This deterministic rule supplies known values for tests. The base tariff covers nights up to 1 January 2031 exclusive. Dates outside the recorded tariffs remain unpriced.
+
+The base terms allow one to thirty nights with EUR 20 cleaning and a 10\% discount for stays of seven nights or longer. On 2 January 2026 the owner adds EUR 30 per night for July and August 2027. That period permits two to twenty-eight nights, EUR 25 cleaning and a 5\% weekly discount. For a stay crossing tariffs, the last applicable entry wins for each night. Every nightly rule must accept the length of stay. Discounts round half up per night to the nearest cent. The first night determines the single cleaning fee. The simulation includes no other fees.
+
+For active listings with known capacity, identifiers divisible by seven receive a block for 1--5 March 2026. Those divisible by four, plus 6499, receive a completed three-night stay in May. Each stay has a distinct synthetic guest and a single settled charge. Two additional guests are available for experiments. This deliberately concentrated workload tests occupancy calculations and cannot estimate seasonal demand.
+
+\paragraph{Accounting and activity.}
+A pending request locks its terms. A confirmed booking prevents conflicting confirmations and blocks. A cancellation requires a zero balance and a date no later than arrival. Completion requires full payment and checkout. Settled refunds can never exceed the paid balance. No money changes hands outside the simulation.
+
+The portfolio query counts booked nights over booked plus available nights. It allocates net cash to completed stays whose checkout falls in the requested half-open interval. Its period activity indicator counts published listings and confirmed or completed checkouts in that interval. The renewal list instead uses the assessment-day rule in Section~\ref{sec:requisitos}. Dates of stay are calendar days. Event times are UTC.
+
+\paragraph{Review scores.}
+For a known imported score $s$, the fixture assigns cleanliness $s$, location $\min(5,s+1)$ and communication $\max(1,s-1)$. Unknown scores leave the components absent. New submissions require three integer scores from one to five. Their mean supplies the overall score. Imported reviews lacking a date or comment await moderation. The application preserves the initial publication date through edits.
+
+\clearpage
+\subsection{B1 --- Restaurants and Local Activity}
+
+The ER diagram gives the cardinality at each end of a relationship. A visit can have a cultural destination instead of a restaurant. Each label assignment belongs to one restaurant.
+\begin{figure}[H]\centering
+\setlength{\unitlength}{1mm}
+\begin{picture}(142,51)
+\small
+\put(0,41){\framebox(34,9){Person}}
+\put(54,41){\framebox(34,9){Reservation}}
+\put(108,41){\framebox(34,9){Restaurant}}
+\put(54,0){\framebox(34,9){Visit}}
+\put(108,0){\framebox(34,9){Label assignment}}
+\put(34,45){\line(1,0){20}}\put(88,45){\line(1,0){20}}
+\put(17,41){\line(0,-1){37}}\put(17,4){\line(1,0){37}}
+\put(71,41){\line(0,-1){32}}\put(125,41){\line(0,-1){32}}
+\put(112,41){\line(0,-1){15}}\put(112,26){\line(-1,0){29}}\put(83,26){\line(0,-1){17}}
+\scriptsize
+\put(35,47){1}\put(46,47){0..N}\put(89,47){0..N}\put(105,47){1}
+\put(19,37){1}\put(45,6){0..N}\put(72,37){0..1}\put(72,11){0..1}
+\put(127,37){1}\put(127,11){0..N}\put(105,37){0..1}\put(85,11){0..N}
+\put(35,41){books}\put(91,41){at}\put(19,22){leads}\put(59,21){fulfils}\put(88,28){takes place at}\put(127,22){has}
+\end{picture}
+\caption{B1 entity relationships for restaurant bookings and attendance (Tiago Vailant).}
+\end{figure}
+The PostgreSQL relational schema \texttt{tiago\_\allowbreak{}lab} comprises five relations, with primary keys underlined and references indicated:
+\begin{itemize}\raggedright
+\item \texttt{ESTABLISHMENT}(\underline{establishment\_id}, source\_id, name, address, latitude, longitude, average\_rating, review\_count) --- \emph{UK:} \texttt{source\_\allowbreak{}id}
+\item \texttt{ESTABLISHMENT\_\allowbreak{}LABEL}(\underline{establishment\_id}, \underline{label}) --- \emph{FK:} \texttt{establishment\_\allowbreak{}id} $\rightarrow$ \texttt{ESTABLISHMENT}
+\item \texttt{PERSON}(\underline{person\_id}, display\_name, contact\_phone, is\_synthetic) --- \emph{UK:} \texttt{(\allowbreak{}display\_\allowbreak{}name,\allowbreak{} contact\_\allowbreak{}phone)}
+\item \texttt{RESERVATION}(\underline{reservation\_id}, person\_id, establishment\_id, created\_at, scheduled\_at, party\_size, status, is\_synthetic) --- \emph{FKs:} \texttt{person\_\allowbreak{}id} $\rightarrow$ \texttt{PERSON}; \texttt{establishment\_\allowbreak{}id} $\rightarrow$ \texttt{ESTABLISHMENT}; \emph{UKs:} \texttt{(\allowbreak{}person\_\allowbreak{}id,\allowbreak{} establishment\_\allowbreak{}id,\allowbreak{} scheduled\_\allowbreak{}at)}; \texttt{(\allowbreak{}reservation\_\allowbreak{}id,\allowbreak{} person\_\allowbreak{}id,\allowbreak{} establishment\_\allowbreak{}id)}
+\item \texttt{VISIT}(\underline{visit\_id}, person\_id, establishment\_id, cultural\_place\_id, reservation\_id, visited\_at, party\_size, is\_synthetic) --- \emph{FKs:} \texttt{person\_\allowbreak{}id} $\rightarrow$ \texttt{PERSON}; \texttt{establishment\_\allowbreak{}id} $\rightarrow$ \texttt{ESTABLISHMENT}; \texttt{(\allowbreak{}reservation\_\allowbreak{}id,\allowbreak{} person\_\allowbreak{}id,\allowbreak{} establishment\_\allowbreak{}id)} $\rightarrow$ \texttt{RESERVATION}; \emph{Unique when present:} \texttt{reservation\_id}. \emph{UK:} \texttt{(\allowbreak{}person\_\allowbreak{}id,\allowbreak{} visited\_\allowbreak{}at)}
+\end{itemize}
+\paragraph{Identifier and key semantics.}
+\begin{itemize}\raggedright
+\item \textbf{Establishment and Labels:} The natural Tripadvisor key (\texttt{source\_\allowbreak{}id UNIQUE}) is retained for traceability, while joins use the integer \texttt{establishment\_\allowbreak{}id}. The multivalued \texttt{cuisines} column is decomposed into associations keyed by \texttt{(\allowbreak{}establishment\_\allowbreak{}id,\allowbreak{} label)}. In this relation, the attributes form the key; in the remaining relations, descriptive attributes depend on the establishment, group representative or event key. Catalogue normalisation separates label associations from establishment attributes; the visit relation retains the controlled redundancy described below.
+\item \textbf{Person (\texttt{PERSON}):} Restaurant bookings and cultural visits do not collect civil identity documents, and neither \texttt{display\_\allowbreak{}name} (namesakes \texttt{"Ana Exemplo"} in IDs \texttt{1} and \texttt{3}) nor \texttt{contact\_\allowbreak{}phone} (shared family number \texttt{"+351910000002"} in IDs \texttt{2} and \texttt{4}) is unique alone. The fixture assumes that no two representatives share both values at registration. This assumption could fail for relatives or reassigned numbers. The scenario enforces \texttt{UNIQUE (\allowbreak{}display\_\allowbreak{}name,\allowbreak{} contact\_\allowbreak{}phone)}, while \texttt{person\_\allowbreak{}id} serves as the integer primary key for joins.
+\item \textbf{Reservation and Visit:} The keys \texttt{reservation\_\allowbreak{}id} and \texttt{visit\_\allowbreak{}id} identify distinct reservation and visit occurrences, paired with natural composite candidate keys: \texttt{UNIQUE (\allowbreak{}person\_\allowbreak{}id,\allowbreak{} establishment\_\allowbreak{}id,\allowbreak{} scheduled\_\allowbreak{}at)} in \texttt{RESERVATION} (one booking per representative, establishment and scheduled instant) and \texttt{UNIQUE (\allowbreak{}person\_\allowbreak{}id,\allowbreak{} visited\_\allowbreak{}at)} in \texttt{VISIT} (no simultaneous visits by the same representative).
+\end{itemize}
+Each event key allows repeated reservations or visits by the same group representative to the same place at distinct timestamps. The \texttt{UNIQUE} constraint on the reservation identifier, group representative and establishment provides a superkey supporting the composite foreign key. For visits linked to a reservation, the group representative and establishment repeat the reservation values to allow declarative consistency checks; for walk-in visits, these values identify the event directly. This controlled redundancy and optional reference mean that primary keys alone do not establish 3NF.
+
+\subsubsection{Physical model}
+PostgreSQL 16 stores the five relations in \texttt{tiago\_lab}. Integer keys identify local records. The external cultural key is text. Event instants use \texttt{timestamptz}. Primary and unique constraints create indexes for identity and booking checks.
+\begin{itemize}\raggedright
+\item \textbf{Domains and Coordinates:} WGS84 bounds, \texttt{average\_\allowbreak{}rating} in $[0, 5]$ (\texttt{numeric(\allowbreak{}2,\allowbreak{}1)}) and mandatory coordinate pairing: \texttt{CHECK (\allowbreak{}(\allowbreak{}latitude IS NULL) = (\allowbreak{}longitude IS NULL))}.
+\item \textbf{States and Chronology:} Status is restricted to \texttt{\{'confirmed',\allowbreak{} 'fulfilled',\allowbreak{} 'cancelled',\allowbreak{} 'no\_\allowbreak{}show'\}}, with the invariant \texttt{CHECK (\allowbreak{}created\_\allowbreak{}at <= scheduled\_\allowbreak{}at)}.
+\item \textbf{Exclusive Arc and Composite FK:} In \texttt{VISIT}, \texttt{CHECK (\allowbreak{}num\_\allowbreak{}nonnulls(\allowbreak{}establishment\_\allowbreak{}id,\allowbreak{} cultural\_\allowbreak{}place\_\allowbreak{}id) = 1)} ensures a single destination. A second check, \texttt{reservation\_id IS NULL OR establishment\_id IS NOT NULL}, rules out cultural visits with reservations. This is necessary because a null component would bypass the composite reference. Several visits may have null reservation IDs. For booked visits, the composite FK to \texttt{RESERVATION}, together with \texttt{reservation\_\allowbreak{}id UNIQUE}, prevents a completed visit from diverging from its reservation's group representative or restaurant.
+\end{itemize}
+Reservation--visit rules are verified by audit queries: \texttt{fulfilled} status, a visit at or after reservation creation, matching group size and a visit for each fulfilled reservation. Cultural reference checks compare B1 against XML identifiers. Distinguishing declarative constraints from audits locates responsibility for each check.
+
+\subsection{B2 --- Cultural Heritage}
+
+\begin{lstlisting}
+culturalCatalogue
+  sources
+    source [@id, @provider, @accessDate] ...
+  place [@id, @category, @sourceRef -> source/@id] ...
+    name
+    location (address, latitude, longitude, parish)
+    contact (telephone, optional fax, email, website)
+    description
+    sourceFields
+\end{lstlisting}
+The catalogue is a tree. A source branch identifies the municipal extracts. Each place belongs to one source and carries one category, a name, a location, contact details, a description and the original source fields. A place identifier distinguishes entries even where names coincide. Repeated place elements preserve separate records for the two categories.
+\subsubsection{Physical model}
+BaseX 12.4 stores the XML in \texttt{tiago\_culture\_p1}. The file \texttt{catalogue.xsd} defines the validation contract. XQuery selects records by category and parish and follows the source reference for provenance.
+\begin{itemize}\raggedright
+\item \textbf{Hierarchy and Native Key:} The \texttt{<culturalCatalogue>} root groups 130 \texttt{<place>} elements with mandatory attributes \texttt{@id} (pattern \texttt{(\allowbreak{}museum|monument):.+}, uniqueness through \texttt{xs:key} \texttt{placeKey}), \texttt{@category} and \texttt{@sourceRef}, followed by \texttt{<name>}, \texttt{<location>} (\texttt{address}, \texttt{latitude}, \texttt{longitude}, \texttt{parish}), \texttt{<contact>} and \texttt{<description>}.
+\item \textbf{Nullability and Cross-DBMS Link:} Contact and description subelements declare \texttt{nillable="true"} (\texttt{xsi:nil="true"}), distinguishing explicit absence from omission of \texttt{<fax>}. Column \texttt{visit.cultural\_\allowbreak{}place\_\allowbreak{}id} (B1) references \texttt{place/@id} (B2) across autonomous engines.
+\end{itemize}
+The XML schema also includes \texttt{sources/source} metadata, keyed by \texttt{sourceKey}, and the \texttt{placeSource} reference from \texttt{place/@sourceRef} to that key. The \texttt{sourceFields} block preserves raw source attributes. Quality checks also verify agreement between category, identifier prefix and source reference.
+The XSD is applied by the catalogue preparation and verification process. The BaseX database permits subsequent changes, which require those checks to be rerun; the schema is not automatically reapplied to every write. Raw \texttt{sourceFields} values are retained without specific validation. Agreement between category, source and identifier prefix is audited using XQuery. For contacts, checks measure structure and completeness; telephone normalisation in integrated queries follows the contract planned for P2.

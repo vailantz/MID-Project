@@ -1,0 +1,11 @@
+{
+  "person_id": "Pdf56e0ed6fbc515e30543020",
+  "document": {
+    "type": "PASSPORT",
+    "issuing_country": "GB",
+    "nationality": "British",
+    "number": "950000001",
+    "expires_on": "2040-01-01",
+    "is_synthetic": true
+  }
+}

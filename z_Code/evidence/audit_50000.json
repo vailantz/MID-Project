@@ -1,0 +1,181 @@
+{
+  "versions": {
+    "python": "3.10.11",
+    "mongodb": "8.0.28",
+    "elasticsearch": "8.19.23"
+  },
+  "seeds": {
+    "phones": 42,
+    "quality": 43,
+    "scores": 44,
+    "quotes": 45
+  },
+  "checks": {
+    "status": "PASS",
+    "started_at": "2026-12-13T17:31:32.176913+00:00",
+    "owners": 9484,
+    "nationalities": {
+      "Portuguese": 6693,
+      "British": 2791
+    },
+    "states": {
+      "inactive_current": 970,
+      "inactive_expired": 265,
+      "active_current": 8219,
+      "active_expired": 30
+    },
+    "owner_person_references": true,
+    "owner_opening_activity_from_A2": true,
+    "independent_profiles": true,
+    "native_owner_constraints": true,
+    "expiry_boundary": true,
+    "renewal_query_count": 30,
+    "properties": 25020,
+    "reviews": 50000,
+    "people": 49552,
+    "property_filter_count": 1938,
+    "recent_quiet_reviews": 368,
+    "quiet_listing_groups": 50,
+    "person_references": true,
+    "shared_phone_not_identity": true,
+    "nullable_fields": true,
+    "version_conflicts": true,
+    "native_constraints": true,
+    "geospatial_query": true,
+    "complete_query_answers": true,
+    "price_quotes": 23660,
+    "quote_observations": 24851,
+    "quote_history_preserved": true,
+    "quote_policy_at_retrieval": true,
+    "vectors": "not generated; BM25 and person queries available",
+    "finished_at": "2026-12-13T17:31:43.650515+00:00"
+  },
+  "quality": {
+    "original": {
+      "reviews": 50000,
+      "no_date": 0,
+      "no_comment": 0,
+      "no_point": 0,
+      "no_scrape": 0,
+      "listings": 25020
+    },
+    "prepared": {
+      "reviews": 50397,
+      "no_date": 433,
+      "no_comment": 423,
+      "no_point": 204,
+      "no_scrape": 200,
+      "reviewer_phone_issues": 277,
+      "reviewer_name_issues": 434,
+      "listings": 25207
+    },
+    "prepared_families": {
+      "no_date": 402,
+      "no_comment": 414,
+      "no_point": 199,
+      "no_scrape": 186
+    },
+    "resolved": {
+      "reviews": 50000,
+      "no_comment": 422,
+      "no_date": 402,
+      "listings": 25020,
+      "no_point": 195,
+      "no_scrape": 186
+    }
+  },
+  "reviewer_profiles": {
+    "phone": {
+      "flagged_profiles": 265,
+      "flagged_with_value": 1,
+      "without_value": 264
+    },
+    "name": {
+      "flagged_profiles": 409,
+      "flagged_with_value": 7,
+      "without_value": 402
+    }
+  },
+  "fiscal": {
+    "accepted": 9249,
+    "missing_nif": 47,
+    "invalid_format": 47,
+    "invalid_checksum": 47,
+    "duplicate_nif": 94
+  },
+  "prepared_profile_overlap": 14,
+  "plans": {
+    "accepted_nif": {
+      "indexes": [
+        "fiscal.nif_1"
+      ],
+      "nReturned": 1,
+      "totalKeysExamined": 1,
+      "totalDocsExamined": 1
+    },
+    "radius_400m": {
+      "indexes": [
+        "location.point_2dsphere"
+      ],
+      "nReturned": 1309,
+      "totalKeysExamined": 1990,
+      "totalDocsExamined": 1880
+    }
+  },
+  "review_flags": {
+    "missing_phone": 84,
+    "missing_comments": 414,
+    "missing_review_score": 260,
+    "missing_name": 409,
+    "missing_observed_at": 124,
+    "exact_duplicate_observation": 143,
+    "normalized_phone": 98,
+    "invalid_date": 266,
+    "missing_date": 136,
+    "changed_comments": 127,
+    "invalid_observed_at": 273,
+    "multiple_observations": 254,
+    "truncated_text_candidate": 126,
+    "unresolved_comments": 8,
+    "normalized_listing_id": 353,
+    "invalid_phone": 181,
+    "invalid_review_score": 110,
+    "changed_review_score": 119,
+    "unresolved_review_score": 9
+  },
+  "property_flags": {
+    "review_count_mismatch": 21996,
+    "invalid_phone": 90,
+    "invalid_coordinates": 95,
+    "exact_duplicate_observation": 63,
+    "changed_ratings": 42,
+    "missing_last_scraped": 68,
+    "multiple_observations": 124,
+    "normalized_phone": 55,
+    "invalid_last_scraped": 118,
+    "missing_amenities": 196,
+    "normalized_rating_scale": 50,
+    "missing_coordinates": 104,
+    "changed_position": 61,
+    "missing_observed_at": 60,
+    "invalid_rating": 63,
+    "invalid_observed_at": 120,
+    "missing_phone": 50,
+    "unresolved_position": 4,
+    "unresolved_ratings": 1
+  },
+  "original": {
+    "79189_1.csv": "b80171e1a6a7a274a081d6cb679d07f72a9cd6b3932d374965f04b6562698c1d",
+    "79189_2.json": "7a084edde8e87779f9d539745960dcf7af04a17b32ecc8de88fb61394074871a"
+  },
+  "prepared": {
+    "79189_1.csv": "680b5263a6d8b164ad5492fbafbf03d35301edb3779babefd5c991fa4d50ad8b",
+    "79189_2.json": "254c0591d50a0f282a46551790efb25c9cc25bae8fb506071fc28152167d6b94"
+  },
+  "owners_sha256": "4df233857733acf985ab487216ad5d6770956ef5f4bf068874d323da91323312",
+  "search_excerpts_and_paging": true,
+  "property_paging": true,
+  "monthly_buckets": true,
+  "reviewer_filter": true,
+  "edit_history": true
+}
