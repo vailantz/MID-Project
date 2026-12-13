@@ -1,0 +1,101 @@
+{
+  "size": 0,
+  "query": {
+    "bool": {
+      "filter": [
+        {
+          "term": {
+            "status": "published"
+          }
+        },
+        {
+          "range": {
+            "date": {
+              "gte": "2025-01-01"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "aggs": {
+    "listings": {
+      "composite": {
+        "size": 500,
+        "sources": [
+          {
+            "lid": {
+              "terms": {
+                "field": "listing_id"
+              }
+            }
+          }
+        ]
+      },
+      "aggs": {
+        "scores": {
+          "stats": {
+            "field": "review_score"
+          }
+        },
+        "texts": {
+          "filter": {
+            "exists": {
+              "field": "comments"
+            }
+          }
+        },
+        "food": {
+          "filter": {
+            "match": {
+              "comments": "food restaurant breakfast"
+            }
+          }
+        },
+        "calm": {
+          "filter": {
+            "match": {
+              "comments": "quiet peaceful"
+            }
+          }
+        },
+        "quiet": {
+          "filter": {
+            "match": {
+              "comments": "quiet"
+            }
+          },
+          "aggs": {
+            "latest": {
+              "top_hits": {
+                "size": 1,
+                "sort": [
+                  {
+                    "date": "desc"
+                  },
+                  {
+                    "review_id": "asc"
+                  }
+                ],
+                "_source": false,
+                "highlight": {
+                  "fields": {
+                    "comments": {
+                      "fragment_size": 110,
+                      "number_of_fragments": 1,
+                      "highlight_query": {
+                        "match": {
+                          "comments": "quiet"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
